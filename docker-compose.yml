@@ -1,5 +1,6 @@
 services:
   worthly:
+    image: ghcr.io/apadn/worthly:latest
     build: .
     container_name: worthly
     ports:

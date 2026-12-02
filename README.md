@@ -19,8 +19,11 @@
 前置：已安装 Docker 与 Docker Compose。
 
 ```bash
-# 在项目根目录执行
-docker compose up -d --build
+docker pull ghcr.io/apadn/worthly:latest
+
+docker run -d --name worthly -p 8000:8000 \
+  -e DATA_DIR=/data -v ./data:/data \
+  ghcr.io/apadn/worthly:latest
 ```
 
 启动后访问：<http://localhost:8000>
