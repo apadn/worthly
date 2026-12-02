@@ -1,10 +1,14 @@
 """数码物品管理系统 - FastAPI 后端入口与接口。"""
+import math
 import os
 from contextlib import asynccontextmanager
 from datetime import date, datetime
 from typing import List, Optional
 
 from fastapi import FastAPI, HTTPException
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -18,10 +22,18 @@ STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 class ItemIn(BaseModel):
     """新增/编辑物品的入参。已卖出时可附带卖出日期与卖出价格。"""
     name: str = Field(min_length=1, description="物品名称")
-    price: float = Field(gt=0, description="购买价格")
+    price: float = Field(gt=0, allow_inf_nan=False, description="购买价格")
     purchase_date: date = Field(description="购买日期")
     sold_date: Optional[date] = Field(default=None, description="卖出日期，未卖出为空")
-    sale_price: Optional[float] = Field(default=None, gt=0, description="卖出价格，未卖出为空")
+    sale_price: Optional[float] = Field(default=None, gt=0, allow_inf_nan=False, description="卖出价格，未卖出为空")
+
+    @field_validator("name")
+    @classmethod
+    def name_not_blank(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("物品名称不能为空")
+        return v
 
     @field_validator("purchase_date")
     @classmethod
@@ -94,6 +106,24 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="数码物品管理系统", lifespan=lifespan)
+
+
+def _sanitize_non_finite(value):
+    if isinstance(value, float):
+        return value if math.isfinite(value) else str(value)
+    if isinstance(value, dict):
+        return {k: _sanitize_non_finite(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_sanitize_non_finite(v) for v in value]
+    return value
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request, exc):
+    return JSONResponse(
+        status_code=422,
+        content={"detail": jsonable_encoder(_sanitize_non_finite(exc.errors()))},
+    )
 
 
 @app.get("/api/items", response_model=List[dict])

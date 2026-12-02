@@ -53,6 +53,23 @@ def test_invalid_inputs_rejected(client):
     assert client.post("/api/items", json={"name": "x", "price": 10, "purchase_date": future}).status_code == 422
 
 
+def test_blank_name_rejected(client):
+    today = date.today().isoformat()
+    assert client.post("/api/items", json={"name": "   ", "price": 100, "purchase_date": today}).status_code == 422
+
+
+def test_non_finite_prices_rejected(client):
+    today = date.today().isoformat()
+    headers = {"Content-Type": "application/json"}
+    raw_price = '{"name":"x","price":1e309,"purchase_date":"%s"}' % today
+    raw_sale = (
+        '{"name":"x","price":100,"purchase_date":"%s",'
+        '"sold_date":"%s","sale_price":1e309}' % (today, today)
+    )
+    assert client.post("/api/items", content=raw_price, headers=headers).status_code == 422
+    assert client.post("/api/items", content=raw_sale, headers=headers).status_code == 422
+
+
 def test_update_and_delete(client):
     item = client.post("/api/items", json={"name": "键盘", "price": 300, "purchase_date": "2026-03-01"}).json()
     resp = client.put(
