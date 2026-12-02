@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="物值 Worthly">
+  <defs>
+    <linearGradient id="worthly" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0A84FF" />
+      <stop offset="1" stop-color="#5E5CE6" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14.4" fill="url(#worthly)" />
+  <g fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M18.2 17 L32 31.7" />
+    <path d="M45.8 17 L32 31.7" />
+    <path d="M32 30.4 V48.6" />
+    <path d="M20.8 33.3 H43.2" />
+    <path d="M20.8 41 H43.2" />
+  </g>
+</svg>

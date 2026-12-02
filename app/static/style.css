@@ -59,13 +59,19 @@ body {
   font-weight: 600;
   font-size: 17px;
   flex-shrink: 0;
+  color: var(--text);
+  text-decoration: none;
 }
 
-.brand-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, #0071e3, #5e5ce6);
+.brand-mark {
+  display: block;
+  border-radius: 7px;
+  box-shadow: 0 2px 8px rgba(10, 132, 255, 0.28);
+}
+
+.brand .brand-mark {
+  width: 24px;
+  height: 24px;
 }
 
 .nav {
@@ -778,10 +784,16 @@ body {
 .login-brand {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   font-size: 19px;
   font-weight: 600;
   margin-bottom: 6px;
+}
+
+.login-brand .brand-mark {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
 }
 
 .login-sub {

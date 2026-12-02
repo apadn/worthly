@@ -115,7 +115,7 @@ worthly/
 │   ├── main.py          # FastAPI 入口、接口与计算逻辑
 │   ├── auth.py          # 单账号登录、会话签名与限流
 │   ├── database.py      # SQLite 连接、建表与旧库迁移
-│   └── static/          # 前端（index.html / login.html / style.css / app.js / login.js）
+│   └── static/          # 前端页面、样式、脚本与图标（favicon / manifest）
 ├── tests/
 │   └── test_api.py      # 接口、登录与计算逻辑测试
 ├── data/                # SQLite 数据目录（运行时生成）
