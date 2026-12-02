@@ -126,6 +126,7 @@ worthly/
 ├── Dockerfile
 ├── docker-compose.yml
 ├── requirements.txt
+├── LICENSE
 └── README.md
 ```
 
@@ -133,3 +134,7 @@ worthly/
 
 - 购买日期不能晚于今天；价格必须大于 0。
 - 日均成本越低，说明这件物品"用回本"的程度越高，可以作为换新决策的参考。
+
+## 许可证
+
+[MIT](LICENSE)
