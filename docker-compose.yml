@@ -7,8 +7,6 @@ services:
       - "8000:8000"
     environment:
       - DATA_DIR=/data
-      - WORTHLY_USER=${WORTHLY_USER:-admin}
-      - WORTHLY_PASSWORD=${WORTHLY_PASSWORD:?请在 .env 或环境变量中设置 WORTHLY_PASSWORD}
       - WORTHLY_SESSION_DAYS=${WORTHLY_SESSION_DAYS:-30}
     volumes:
       - ./data:/data

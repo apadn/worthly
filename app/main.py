@@ -27,6 +27,21 @@ class LoginIn(BaseModel):
     password: str = Field(default="", max_length=128)
 
 
+class RegisterIn(BaseModel):
+    """首次注册：用户名与密码，密码规则见 auth 模块。"""
+    model_config = ConfigDict(extra="forbid")
+
+    username: str = Field(default="", max_length=32)
+    password: str = Field(default="", max_length=128)
+
+
+class PasswordIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    current_password: str = Field(default="", max_length=128)
+    new_password: str = Field(default="", max_length=128)
+
+
 class ItemIn(BaseModel):
     """新增/编辑物品：只含购买信息，卖出记录单独维护。"""
     model_config = ConfigDict(extra="forbid")
@@ -155,7 +170,8 @@ def _check_sale(sale: SaleIn, purchase: date) -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
-    auth.configured_password()  # 触发密码检查，未配置时把临时密码写入日志
+    auth.reset_if_requested()
+    auth.bootstrap_from_env()
     yield
 
 
@@ -182,8 +198,20 @@ async def validation_exception_handler(request, exc):
 
 @app.middleware("http")
 async def guard_pages(request: Request, call_next):
-    """未登录访问首页时跳到登录页；静态资源与登录页保持公开。"""
+    """库里没有账号时强制去注册页；未登录访问首页跳登录页。"""
     path = request.url.path.rstrip("/") or "/"
+
+    if not auth.has_users():
+        if path in ("/", "/index.html", "/login.html"):
+            return RedirectResponse("/setup.html", status_code=302)
+        if path.startswith("/api/") and path not in ("/api/auth/status", "/api/auth/register"):
+            return JSONResponse(
+                {"detail": "请先注册账号", "code": "setup_required"}, status_code=403
+            )
+        return await call_next(request)
+
+    if path == "/setup.html":
+        return RedirectResponse("/login.html", status_code=302)
     if path in ("/", "/index.html"):
         if not auth.verify_token(request.cookies.get(auth.COOKIE_NAME)):
             return RedirectResponse("/login.html", status_code=302)
@@ -192,8 +220,43 @@ async def guard_pages(request: Request, call_next):
 
 # ---------------------------------------------------------------- 登录接口
 
+def _set_session(response: Response, username: str) -> None:
+    response.set_cookie(
+        auth.COOKIE_NAME,
+        auth.create_token(username),
+        max_age=auth.session_days() * 86400,
+        httponly=True,
+        samesite="lax",
+        path="/",
+    )
+
+
+@app.get("/api/auth/status")
+def auth_status(request: Request):
+    """公开接口：是否已注册、当前是否已登录。"""
+    registered = auth.has_users()
+    username = auth.verify_token(request.cookies.get(auth.COOKIE_NAME)) if registered else None
+    return {"registered": registered, "authenticated": bool(username), "username": username}
+
+
+@app.post("/api/auth/register", status_code=201)
+def register(payload: RegisterIn, response: Response):
+    """注册第一个账号，成功后直接登录。已有账号时拒绝。"""
+    if auth.has_users():
+        raise HTTPException(status_code=403, detail="账号已存在，请直接登录")
+    try:
+        username = auth.create_user(payload.username, payload.password)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    _set_session(response, username)
+    return {"username": username}
+
+
 @app.post("/api/auth/login")
 def login(payload: LoginIn, request: Request, response: Response):
+    if not auth.has_users():
+        raise HTTPException(status_code=403, detail="请先注册账号")
+
     key = auth.client_key(request)
     remain = auth.locked_for(key)
     if remain:
@@ -203,15 +266,9 @@ def login(payload: LoginIn, request: Request, response: Response):
         raise HTTPException(status_code=401, detail="账号或密码错误")
 
     auth.clear_failures(key)
-    response.set_cookie(
-        auth.COOKIE_NAME,
-        auth.create_token(),
-        max_age=auth.session_days() * 86400,
-        httponly=True,
-        samesite="lax",
-        path="/",
-    )
-    return {"username": auth.configured_user()}
+    username = auth.find_username(payload.username) or payload.username.strip()
+    _set_session(response, username)
+    return {"username": username}
 
 
 @app.post("/api/auth/logout")
@@ -222,9 +279,20 @@ def logout(response: Response):
 
 @app.get("/api/auth/me")
 def me(request: Request):
-    if not auth.verify_token(request.cookies.get(auth.COOKIE_NAME)):
-        raise HTTPException(status_code=401, detail="请先登录")
-    return {"username": auth.configured_user()}
+    return {"username": auth.require_auth(request)}
+
+
+@app.post("/api/auth/password")
+def change_password(payload: PasswordIn, request: Request, response: Response):
+    username = auth.require_auth(request)
+    if not auth.check_credentials(username, payload.current_password):
+        raise HTTPException(status_code=400, detail="当前密码不正确")
+    try:
+        auth.set_password(username, payload.new_password)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    _set_session(response, username)  # 旧会话随密码变更失效，这里重发
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------- 业务接口

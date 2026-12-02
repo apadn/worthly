@@ -28,7 +28,7 @@
         <button class="nav-item" data-view="profit">盈亏统计</button>
       </nav>
       <div class="topbar-right">
-        <span class="user-chip" id="user-chip"></span>
+        <button class="user-chip" id="user-chip" title="修改密码"></button>
         <button class="btn btn-ghost" id="btn-logout">退出</button>
         <button class="btn btn-primary btn-add" id="btn-add">＋ 添加物品</button>
       </div>
@@ -215,6 +215,35 @@
             <input type="checkbox" id="s-closed" /> 已全部卖出（不再计入使用天数）
           </label>
           <button type="submit" class="btn btn-primary">添加记录</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 修改密码弹窗 -->
+  <div class="modal-overlay" id="pwd-modal" hidden>
+    <div class="modal">
+      <div class="modal-head">
+        <h3>修改密码</h3>
+        <button class="modal-close" id="pwd-close" aria-label="关闭">×</button>
+      </div>
+      <form id="pwd-form">
+        <div class="field">
+          <label for="p-cur">当前密码</label>
+          <input type="password" id="p-cur" autocomplete="current-password" required />
+        </div>
+        <div class="field">
+          <label for="p-new">新密码</label>
+          <input type="password" id="p-new" autocomplete="new-password" minlength="8" maxlength="128" required />
+        </div>
+        <div class="field">
+          <label for="p-new2">确认新密码</label>
+          <input type="password" id="p-new2" autocomplete="new-password" minlength="8" maxlength="128" required />
+        </div>
+        <div class="modal-error" id="pwd-error" hidden></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" id="pwd-cancel">取消</button>
+          <button type="submit" class="btn btn-primary">保存</button>
         </div>
       </form>
     </div>

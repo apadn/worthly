@@ -4,7 +4,7 @@
 
 ## 功能特性
 
-- **账号登录**：单账号密码验证，未登录不返回任何数据，登录有效期 30 天。
+- **账号登录**：首次打开强制注册账号，密码只存 PBKDF2 摘要，未登录不返回任何数据。
 - **物品记录**：名称、购买价格、购买日期，新增 / 编辑 / 删除（删除二次确认）。
 - **自动计算**：已使用天数按购买日期至今自动累计（购入当天计为 1 天）；日均使用成本 = 价格 ÷ 天数，实时展示。
 - **二手卖出**：一件物品可登记多笔卖出记录（分次卖出、配件单卖），每笔记录卖出日期、价格、平台/买家与备注；标记「已全部卖出」后使用天数截止到最后一笔卖出日期。
@@ -23,8 +23,6 @@
 ```bash
 docker run -d --name worthly -p 8000:8000 \
   -e DATA_DIR=/data \
-  -e WORTHLY_USER=admin \
-  -e WORTHLY_PASSWORD=改成你的密码 \
   -v ./data:/data \
   ghcr.io/apadn/worthly:latest
 ```
@@ -32,10 +30,10 @@ docker run -d --name worthly -p 8000:8000 \
 或从源码构建：
 
 ```bash
-WORTHLY_USER=admin WORTHLY_PASSWORD=改成你的密码 docker compose up -d --build
+docker compose up -d --build
 ```
 
-启动后访问：<http://localhost:8000>，用上面配置的账号登录。
+启动后访问 <http://localhost:8000>，首次打开会进入注册页，设置账号密码后自动登录。
 
 停止服务：
 
@@ -45,15 +43,17 @@ docker compose down
 
 ## 账号与登录
 
+账号存在数据库里，第一次打开页面注册，密码只保存 PBKDF2-HMAC-SHA256 加盐摘要。
+
 | 环境变量 | 说明 | 默认 |
 |----------|------|------|
-| `WORTHLY_USER` | 登录名 | `admin` |
-| `WORTHLY_PASSWORD` | 登录密码 | 未设置时启动生成临时密码并打印到日志 |
 | `WORTHLY_SESSION_DAYS` | 登录有效期（天） | `30` |
+| `WORTHLY_USER` / `WORTHLY_PASSWORD` | 可选，库里还没有账号时按此预置账号，跳过注册页 | 无 |
+| `WORTHLY_RESET_PASSWORD` | 设为 `1` 启动时清空账号，重新走注册（忘记密码用） | 无 |
 
+- 点击右上角用户名可修改密码，改完其他设备的登录状态自动失效。
 - 登录状态用 HMAC 签名的 HttpOnly cookie 保存，签名密钥存在数据目录 `.session_secret`。
 - 连续 5 次密码错误锁定该 IP 60 秒。
-- 修改 `WORTHLY_PASSWORD` 后重启，所有已登录设备自动失效。
 
 ## 数据持久化说明
 
@@ -69,10 +69,10 @@ docker compose down
 python -m pip install -r requirements.txt
 
 # 启动服务（默认数据目录 ./data，可通过 DATA_DIR 环境变量修改）
-WORTHLY_USER=admin WORTHLY_PASSWORD=你的密码 python -m uvicorn app.main:app --reload --port 8000
+python -m uvicorn app.main:app --reload --port 8000
 ```
 
-访问 <http://localhost:8000>。
+访问 <http://localhost:8000>，首次打开会进入注册页。
 
 ## 运行测试
 
@@ -86,9 +86,12 @@ python -m pytest tests/ -v
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
+| GET | `/api/auth/status` | 是否已注册、当前是否已登录（公开） |
+| POST | `/api/auth/register` | 注册第一个账号，body：`{"username","password"}`；已有账号返回 403 |
 | POST | `/api/auth/login` | 登录，body：`{"username","password"}`，成功后写入会话 cookie |
 | POST | `/api/auth/logout` | 退出登录 |
 | GET | `/api/auth/me` | 当前登录账号 |
+| POST | `/api/auth/password` | 修改密码，body：`{"current_password","new_password"}` |
 | GET | `/api/items` | 物品列表（含卖出记录、已使用天数、日均成本、盈亏），按创建时间倒序 |
 | POST | `/api/items` | 新增物品，body：`{"name","price","purchase_date"}` |
 | PUT | `/api/items/{id}` | 编辑物品（名称、价格、购买日期） |
@@ -113,7 +116,7 @@ python -m pytest tests/ -v
 worthly/
 ├── app/
 │   ├── main.py          # FastAPI 入口、接口与计算逻辑
-│   ├── auth.py          # 单账号登录、会话签名与限流
+│   ├── auth.py          # 账号、会话签名与登录限流
 │   ├── database.py      # SQLite 连接、建表与旧库迁移
 │   └── static/          # 前端页面、样式、脚本与图标（favicon / manifest）
 ├── tests/

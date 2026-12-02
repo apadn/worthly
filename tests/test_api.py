@@ -1,7 +1,8 @@
-"""后端接口、登录验证与计算逻辑测试。
+"""后端接口、账号注册、登录验证与计算逻辑测试。
 
-每个测试使用独立的临时 SQLite 数据库（tmp_path），通过 DATA_DIR 环境变量注入；
-登录账号由 WORTHLY_USER / WORTHLY_PASSWORD 注入。
+每个测试使用独立的临时 SQLite 数据库（tmp_path），通过 DATA_DIR 环境变量注入。
+已有账号的用例用 WORTHLY_USER / WORTHLY_PASSWORD 在启动时预置；
+注册相关用例清掉这两个变量，走首次注册流程。
 """
 import os
 import sqlite3
@@ -21,8 +22,21 @@ PASSWORD = "test-pass-123"
 def _reset_state():
     """清空登录失败计数，避免限流影响其他测试。"""
     auth._attempts.clear()
+    auth.invalidate_cache()
     yield
     auth._attempts.clear()
+    auth.invalidate_cache()
+
+
+@pytest.fixture
+def fresh(tmp_path):
+    """未注册的空库：首次打开应被引导到注册页。"""
+    os.environ["DATA_DIR"] = str(tmp_path)
+    os.environ.pop("WORTHLY_USER", None)
+    os.environ.pop("WORTHLY_PASSWORD", None)
+    os.environ.pop("WORTHLY_RESET_PASSWORD", None)
+    with TestClient(app) as c:
+        yield c
 
 
 @pytest.fixture
@@ -31,6 +45,7 @@ def client(tmp_path):
     os.environ["DATA_DIR"] = str(tmp_path)
     os.environ["WORTHLY_USER"] = USER
     os.environ["WORTHLY_PASSWORD"] = PASSWORD
+    os.environ.pop("WORTHLY_RESET_PASSWORD", None)
     with TestClient(app) as c:
         resp = c.post("/api/auth/login", json={"username": USER, "password": PASSWORD})
         assert resp.status_code == 200
@@ -39,12 +54,89 @@ def client(tmp_path):
 
 @pytest.fixture
 def anon(tmp_path):
-    """未登录的客户端。"""
+    """未登录但已有账号的客户端。"""
     os.environ["DATA_DIR"] = str(tmp_path)
     os.environ["WORTHLY_USER"] = USER
     os.environ["WORTHLY_PASSWORD"] = PASSWORD
+    os.environ.pop("WORTHLY_RESET_PASSWORD", None)
     with TestClient(app) as c:
         yield c
+
+
+# ---------------------------------------------------------------- 首次注册
+
+def test_first_open_requires_register(fresh):
+    assert fresh.get("/api/auth/status").json() == {
+        "registered": False,
+        "authenticated": False,
+        "username": None,
+    }
+    for path in ("/", "/index.html", "/login.html"):
+        resp = fresh.get(path, follow_redirects=False)
+        assert resp.status_code in (302, 307), path
+        assert resp.headers["location"] == "/setup.html", path
+    assert fresh.get("/setup.html").status_code == 200
+    assert fresh.get("/api/items").status_code == 403
+
+
+def test_register_then_login_state(fresh):
+    resp = fresh.post("/api/auth/register", json={"username": "apadn", "password": "strong-pass"})
+    assert resp.status_code == 201
+    assert resp.json()["username"] == "apadn"
+
+    status = fresh.get("/api/auth/status").json()
+    assert status == {"registered": True, "authenticated": True, "username": "apadn"}
+    assert fresh.get("/api/items").status_code == 200
+    assert fresh.get("/").status_code == 200
+    assert fresh.get("/setup.html", follow_redirects=False).headers["location"] == "/login.html"
+
+    fresh.post("/api/auth/logout")
+    assert fresh.get("/api/items").status_code == 401
+    assert fresh.get("/", follow_redirects=False).headers["location"] == "/login.html"
+    assert fresh.post(
+        "/api/auth/login", json={"username": "apadn", "password": "strong-pass"}
+    ).status_code == 200
+
+
+def test_register_only_once(fresh):
+    assert fresh.post(
+        "/api/auth/register", json={"username": "apadn", "password": "strong-pass"}
+    ).status_code == 201
+    resp = fresh.post("/api/auth/register", json={"username": "other", "password": "strong-pass"})
+    assert resp.status_code == 403
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"username": "a", "password": "strong-pass"},
+        {"username": "has space", "password": "strong-pass"},
+        {"username": "x" * 33, "password": "strong-pass"},
+        {"username": "apadn", "password": "short"},
+        {"username": "apadn", "password": ""},
+    ],
+)
+def test_register_rejects_invalid_input(fresh, payload):
+    assert fresh.post("/api/auth/register", json=payload).status_code == 422
+
+
+def test_username_is_case_insensitive(fresh):
+    fresh.post("/api/auth/register", json={"username": "Apadn", "password": "strong-pass"})
+    fresh.post("/api/auth/logout")
+    assert fresh.post(
+        "/api/auth/login", json={"username": "apadn", "password": "strong-pass"}
+    ).status_code == 200
+
+
+def test_password_not_stored_plain(tmp_path, fresh):
+    fresh.post("/api/auth/register", json={"username": "apadn", "password": "strong-pass"})
+    conn = sqlite3.connect(os.path.join(str(tmp_path), "digital_items.db"))
+    try:
+        stored = conn.execute("SELECT password_hash FROM users").fetchone()[0]
+    finally:
+        conn.close()
+    assert "strong-pass" not in stored
+    assert stored.startswith("pbkdf2_sha256$")
 
 
 # ---------------------------------------------------------------- 登录验证
@@ -96,12 +188,47 @@ def test_login_rate_limited(anon):
     assert resp.status_code == 429
 
 
-def test_password_change_invalidates_session(client, tmp_path):
+def test_password_change_invalidates_session(client):
     token = client.cookies.get(auth.COOKIE_NAME)
-    os.environ["WORTHLY_PASSWORD"] = PASSWORD + "-new"
+    assert client.post(
+        "/api/auth/password",
+        json={"current_password": "wrong-pass", "new_password": "another-pass"},
+    ).status_code == 400
+
+    resp = client.post(
+        "/api/auth/password",
+        json={"current_password": PASSWORD, "new_password": "another-pass"},
+    )
+    assert resp.status_code == 200
+
     client.cookies.set(auth.COOKIE_NAME, token)
     assert client.get("/api/items").status_code == 401
+
+    assert client.post(
+        "/api/auth/login", json={"username": USER, "password": PASSWORD}
+    ).status_code == 401
+    assert client.post(
+        "/api/auth/login", json={"username": USER, "password": "another-pass"}
+    ).status_code == 200
+
+
+def test_reset_env_clears_accounts(tmp_path):
+    """WORTHLY_RESET_PASSWORD=1 启动后回到注册状态。"""
+    os.environ["DATA_DIR"] = str(tmp_path)
+    os.environ["WORTHLY_USER"] = USER
     os.environ["WORTHLY_PASSWORD"] = PASSWORD
+    os.environ.pop("WORTHLY_RESET_PASSWORD", None)
+    auth.invalidate_cache()
+    with TestClient(app) as c:
+        assert c.get("/api/auth/status").json()["registered"] is True
+
+    os.environ["WORTHLY_RESET_PASSWORD"] = "1"
+    os.environ.pop("WORTHLY_USER", None)
+    os.environ.pop("WORTHLY_PASSWORD", None)
+    auth.invalidate_cache()
+    with TestClient(app) as c:
+        assert c.get("/api/auth/status").json()["registered"] is False
+    os.environ.pop("WORTHLY_RESET_PASSWORD", None)
 
 
 # ---------------------------------------------------------------- 物品

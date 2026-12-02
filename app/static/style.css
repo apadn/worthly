@@ -746,16 +746,30 @@ body {
   font-size: 13px;
   color: var(--text-sub);
   background: rgba(0, 0, 0, 0.04);
+  border: none;
   border-radius: 980px;
   padding: 6px 12px;
   max-width: 140px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.user-chip:hover {
+  background: rgba(0, 0, 0, 0.08);
 }
 
 .user-chip:empty {
   display: none;
+}
+
+.field-hint {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text-faint);
 }
 
 /* ================= 登录页 ================= */

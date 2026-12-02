@@ -4,6 +4,7 @@
 docker-compose 挂载卷并设置 DATA_DIR=/data 实现持久化。
 
 数据表：
+- users  账号（用户名、密码摘要、创建时间）
 - items  物品（名称、购买价、购买日期、是否已全部卖出）
 - sales  卖出记录（一件物品可有多条：分次卖出、配件单卖、二手平台）
 - meta   内部标记（用于一次性数据迁移）
@@ -32,6 +33,19 @@ def init_db() -> None:
     """建表，并为旧库补齐字段 / 迁移旧的单条卖出信息。"""
     conn = get_db()
     try:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL,
+                password_hash TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_name ON users (username COLLATE NOCASE)"
+        )
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS items (

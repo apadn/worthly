@@ -7,8 +7,14 @@ const submitBtn = document.getElementById("login-submit");
 
 async function checkSession() {
   try {
-    const resp = await fetch("/api/auth/me");
-    if (resp.ok) {
+    const resp = await fetch("/api/auth/status");
+    if (!resp.ok) return;
+    const data = await resp.json();
+    if (!data.registered) {
+      window.location.replace("/setup.html");
+      return;
+    }
+    if (data.authenticated) {
       window.location.replace("/");
     }
   } catch (_) {

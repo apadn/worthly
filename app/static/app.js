@@ -63,6 +63,10 @@ async function api(method, url, body) {
   } catch (_) {
     /* 忽略解析失败 */
   }
+  if (resp.status === 403 && data && data.code === "setup_required") {
+    window.location.replace("/setup.html");
+    throw new Error("请先注册账号");
+  }
   if (!resp.ok) {
     const detail = data && data.detail ? data.detail : `请求失败（${resp.status}）`;
     throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
@@ -484,6 +488,48 @@ async function logout() {
   window.location.replace("/login.html");
 }
 
+// ---------- 修改密码 ----------
+function openPwdModal() {
+  $("#pwd-form").reset();
+  $("#pwd-error").hidden = true;
+  $("#pwd-modal").hidden = false;
+  $("#p-cur").focus();
+}
+
+function closePwdModal() {
+  $("#pwd-modal").hidden = true;
+}
+
+async function savePassword(ev) {
+  ev.preventDefault();
+  const errBox = $("#pwd-error");
+  errBox.hidden = true;
+
+  const next = $("#p-new").value;
+  if (next.length < 8) {
+    errBox.textContent = "新密码至少 8 位";
+    errBox.hidden = false;
+    return;
+  }
+  if (next !== $("#p-new2").value) {
+    errBox.textContent = "两次输入的新密码不一致";
+    errBox.hidden = false;
+    return;
+  }
+
+  try {
+    await api("POST", "/api/auth/password", {
+      current_password: $("#p-cur").value,
+      new_password: next,
+    });
+    closePwdModal();
+    showToast("密码已更新");
+  } catch (e) {
+    errBox.textContent = e.message;
+    errBox.hidden = false;
+  }
+}
+
 // ---------- 事件绑定 ----------
 document.addEventListener("DOMContentLoaded", () => {
   $("#nav").addEventListener("click", (e) => {
@@ -493,6 +539,13 @@ document.addEventListener("DOMContentLoaded", () => {
 
   $("#btn-add").addEventListener("click", () => openModal(null));
   $("#btn-logout").addEventListener("click", logout);
+  $("#user-chip").addEventListener("click", openPwdModal);
+  $("#pwd-close").addEventListener("click", closePwdModal);
+  $("#pwd-cancel").addEventListener("click", closePwdModal);
+  $("#pwd-form").addEventListener("submit", savePassword);
+  $("#pwd-modal").addEventListener("click", (e) => {
+    if (e.target === $("#pwd-modal")) closePwdModal();
+  });
   $("#modal-close").addEventListener("click", closeModal);
   $("#modal-cancel").addEventListener("click", closeModal);
   $("#modal").addEventListener("click", (e) => {
@@ -512,7 +565,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
-    if (!$("#sell-modal").hidden) closeSellModal();
+    if (!$("#pwd-modal").hidden) closePwdModal();
+    else if (!$("#sell-modal").hidden) closeSellModal();
     else if (!$("#modal").hidden) closeModal();
   });
 
