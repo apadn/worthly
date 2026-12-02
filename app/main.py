@@ -1,4 +1,4 @@
-"""数码物品管理系统 - FastAPI 后端入口与接口。"""
+"""物值 Worthly - FastAPI 后端入口与接口。"""
 import math
 import os
 from contextlib import asynccontextmanager
@@ -105,7 +105,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="数码物品管理系统", lifespan=lifespan)
+app = FastAPI(title="物值 Worthly", lifespan=lifespan)
 
 
 def _sanitize_non_finite(value):

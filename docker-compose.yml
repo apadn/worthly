@@ -1,7 +1,7 @@
 services:
-  digital-items:
+  worthly:
     build: .
-    container_name: digital-items
+    container_name: worthly
     ports:
       - "8000:8000"
     environment:

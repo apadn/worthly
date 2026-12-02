@@ -1,4 +1,4 @@
-"""数码物品管理系统 - SQLite 数据库层。
+"""物值 Worthly - SQLite 数据库层。
 
 数据库文件路径由环境变量 DATA_DIR 控制（默认 ./data），容器部署时由
 docker-compose 挂载卷并设置 DATA_DIR=/data 实现持久化。
