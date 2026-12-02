@@ -20,21 +20,19 @@
         <img class="brand-mark" src="/favicon.svg" alt="" width="26" height="26" />
         <span>物值 Worthly</span>
       </div>
-      <p class="login-sub">第一次使用，先创建这个实例的账号。数据与账号都保存在本机。</p>
+      <p class="login-sub">创建这个实例的账号，数据保存在本机。</p>
       <form id="setup-form">
         <div class="field">
           <label for="s-user">账号</label>
-          <input type="text" id="s-user" autocomplete="username" maxlength="32" required />
-          <p class="field-hint">2–32 位，可用中英文、数字、下划线、点或短横线</p>
+          <input type="text" id="s-user" autocomplete="username" maxlength="32" placeholder="2–32 位，中英文、数字或 _ . -" required />
         </div>
         <div class="field">
           <label for="s-pass">密码</label>
-          <input type="password" id="s-pass" autocomplete="new-password" minlength="8" maxlength="128" required />
-          <p class="field-hint">至少 8 位</p>
+          <input type="password" id="s-pass" autocomplete="new-password" minlength="8" maxlength="128" placeholder="至少 8 位" required />
         </div>
         <div class="field">
           <label for="s-pass2">确认密码</label>
-          <input type="password" id="s-pass2" autocomplete="new-password" minlength="8" maxlength="128" required />
+          <input type="password" id="s-pass2" autocomplete="new-password" minlength="8" maxlength="128" placeholder="再输入一次" required />
         </div>
         <div class="modal-error" id="setup-error" hidden></div>
         <button type="submit" class="btn btn-primary login-btn" id="setup-submit">创建账号并进入</button>

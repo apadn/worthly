@@ -218,6 +218,16 @@ async def guard_pages(request: Request, call_next):
     return await call_next(request)
 
 
+@app.middleware("http")
+async def cache_headers(request: Request, call_next):
+    """页面与样式脚本每次都回源校验，避免升级后浏览器继续用旧样式。"""
+    response = await call_next(request)
+    path = request.url.path
+    if path == "/" or path.endswith((".html", ".css", ".js")):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 # ---------------------------------------------------------------- 登录接口
 
 def _set_session(response: Response, username: str) -> None:
