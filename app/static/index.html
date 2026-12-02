@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>数码物品管理</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- 顶部导航 -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span class="brand-name">数码物品</span>
+      </div>
+      <nav class="nav" id="nav">
+        <button class="nav-item active" data-view="overview">概览</button>
+        <button class="nav-item" data-view="list">物品列表</button>
+        <button class="nav-item" data-view="stats">时长统计</button>
+        <button class="nav-item" data-view="profit">盈亏统计</button>
+      </nav>
+      <button class="btn btn-primary btn-add" id="btn-add">＋ 添加物品</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 概览 -->
+    <section id="view-overview" class="view active">
+      <div class="hero">
+        <h1>你的数码资产，一目了然</h1>
+        <p>记录每一件数码产品的投入，自动计算已使用天数与日均使用成本，长期追踪真实使用成本。</p>
+      </div>
+
+      <div class="stat-grid" id="stat-grid">
+        <div class="stat-card">
+          <div class="stat-label">物品总数</div>
+          <div class="stat-value" id="stat-total">0</div>
+          <div class="stat-sub" id="stat-total-sub">暂无数据</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">总投入</div>
+          <div class="stat-value" id="stat-price">¥0</div>
+          <div class="stat-sub">所有物品购买价格合计</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">平均使用天数</div>
+          <div class="stat-value" id="stat-days">0</div>
+          <div class="stat-sub" id="stat-days-sub">累计使用天数 0 天</div>
+        </div>
+        <div class="stat-card highlight">
+          <div class="stat-label">整体日均成本</div>
+          <div class="stat-value" id="stat-cost">¥0.00<span class="stat-unit">/天</span></div>
+          <div class="stat-sub">总投入 ÷ 累计使用天数</div>
+        </div>
+        <div class="stat-card profit-card">
+          <div class="stat-label">累计盈亏</div>
+          <div class="stat-value" id="stat-profit">¥0.00</div>
+          <div class="stat-sub" id="stat-profit-sub">暂无卖出记录</div>
+        </div>
+      </div>
+
+      <div class="section-head">
+        <h2>最近添加</h2>
+      </div>
+      <div class="recent-list" id="recent-list">
+        <p class="empty-hint">还没有添加任何物品，点击右上角「添加物品」开始记录吧。</p>
+      </div>
+    </section>
+
+    <!-- 物品列表 -->
+    <section id="view-list" class="view">
+      <div class="section-head">
+        <h2>物品列表</h2>
+        <span class="section-note" id="list-count"></span>
+      </div>
+      <div class="item-grid" id="item-grid">
+        <p class="empty-hint">还没有添加任何物品，点击右上角「添加物品」开始记录吧。</p>
+      </div>
+    </section>
+
+    <!-- 时长统计 -->
+    <section id="view-stats" class="view">
+      <div class="section-head">
+        <h2>使用时长统计</h2>
+        <span class="section-note" id="stats-note"></span>
+      </div>
+      <div class="stats-list" id="stats-list">
+        <p class="empty-hint">还没有添加任何物品，无法生成时长统计。</p>
+      </div>
+    </section>
+
+    <!-- 盈亏统计 -->
+    <section id="view-profit" class="view">
+      <div class="hero">
+        <h1>盈亏统计</h1>
+        <p>记录已卖出物品的成交价，自动计算买卖盈亏与实际回收情况，帮你判断每件数码产品的真实持有成本。</p>
+      </div>
+
+      <div class="stat-grid stat-grid-4" id="profit-summary">
+        <div class="stat-card">
+          <div class="stat-label">总投入</div>
+          <div class="stat-value" id="pf-invest">¥0</div>
+          <div class="stat-sub">全部物品购买价合计</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">卖出回收</div>
+          <div class="stat-value" id="pf-proceeds">¥0</div>
+          <div class="stat-sub" id="pf-proceeds-sub">已卖出 0 件</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">累计盈亏</div>
+          <div class="stat-value" id="pf-profit">¥0.00</div>
+          <div class="stat-sub" id="pf-profit-sub">卖出价 − 买入价</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">盈亏率</div>
+          <div class="stat-value" id="pf-rate">0%</div>
+          <div class="stat-sub">盈亏 ÷ 已卖出物品投入</div>
+        </div>
+      </div>
+
+      <div class="section-head">
+        <h2>已卖出物品</h2>
+        <span class="section-note" id="profit-note"></span>
+      </div>
+      <div class="profit-list" id="profit-list">
+        <p class="empty-hint">还没有卖出记录。编辑物品并勾选「已卖出」即可登记成交价。</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- 新增/编辑弹窗 -->
+  <div class="modal-overlay" id="modal" hidden>
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="modal-title">添加物品</h3>
+        <button class="modal-close" id="modal-close" aria-label="关闭">×</button>
+      </div>
+      <form id="item-form">
+        <div class="field">
+          <label for="f-name">物品名称</label>
+          <input type="text" id="f-name" placeholder="如：iPhone 15 Pro" required />
+        </div>
+        <div class="field">
+          <label for="f-price">购买价格（元）</label>
+          <input type="number" id="f-price" min="0.01" step="0.01" placeholder="如：5999" required />
+        </div>
+        <div class="field">
+          <label for="f-date">购买日期</label>
+          <input type="date" id="f-date" required />
+        </div>
+        <div class="field field-check">
+          <label class="check-label" for="f-sold">
+            <input type="checkbox" id="f-sold" /> 已卖出（填写成交价计算盈亏）
+          </label>
+        </div>
+        <div id="sold-fields" hidden>
+          <div class="field">
+            <label for="f-sold-date">卖出日期</label>
+            <input type="date" id="f-sold-date" />
+          </div>
+          <div class="field">
+            <label for="f-sale-price">卖出价格（元）</label>
+            <input type="number" id="f-sale-price" min="0.01" step="0.01" placeholder="如：7000" />
+          </div>
+        </div>
+        <div class="modal-error" id="modal-error" hidden></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" id="modal-cancel">取消</button>
+          <button type="submit" class="btn btn-primary" id="modal-save">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 提示条 -->
+  <div class="toast" id="toast" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

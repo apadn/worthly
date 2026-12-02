@@ -1,0 +1,11 @@
+services:
+  digital-items:
+    build: .
+    container_name: digital-items
+    ports:
+      - "8000:8000"
+    environment:
+      - DATA_DIR=/data
+    volumes:
+      - ./data:/data
+    restart: unless-stopped

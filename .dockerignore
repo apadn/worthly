@@ -1,0 +1,21 @@
+# Python
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+.pytest_cache/
+**/.pytest_cache/
+
+# 运行时数据（用户数据，不应进镜像）
+data/
+*.db
+
+# 测试与内部文件
+tests/
+.superpowers/
+.server*.log
+.server*.err.log
+
+# 版本控制与文档
+.git/
+docs/
+README.md
