@@ -20,7 +20,11 @@
         <button class="nav-item" data-view="stats">时长统计</button>
         <button class="nav-item" data-view="profit">盈亏统计</button>
       </nav>
-      <button class="btn btn-primary btn-add" id="btn-add">＋ 添加物品</button>
+      <div class="topbar-right">
+        <span class="user-chip" id="user-chip"></span>
+        <button class="btn btn-ghost" id="btn-logout">退出</button>
+        <button class="btn btn-primary btn-add" id="btn-add">＋ 添加物品</button>
+      </div>
     </div>
   </header>
 
@@ -150,25 +154,60 @@
           <label for="f-date">购买日期</label>
           <input type="date" id="f-date" required />
         </div>
-        <div class="field field-check">
-          <label class="check-label" for="f-sold">
-            <input type="checkbox" id="f-sold" /> 已卖出（填写成交价计算盈亏）
-          </label>
-        </div>
-        <div id="sold-fields" hidden>
-          <div class="field">
-            <label for="f-sold-date">卖出日期</label>
-            <input type="date" id="f-sold-date" />
-          </div>
-          <div class="field">
-            <label for="f-sale-price">卖出价格（元）</label>
-            <input type="number" id="f-sale-price" min="0.01" step="0.01" placeholder="如：7000" />
-          </div>
-        </div>
         <div class="modal-error" id="modal-error" hidden></div>
         <div class="modal-actions">
           <button type="button" class="btn btn-ghost" id="modal-cancel">取消</button>
           <button type="submit" class="btn btn-primary" id="modal-save">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 卖出记录弹窗 -->
+  <div class="modal-overlay" id="sell-modal" hidden>
+    <div class="modal modal-wide">
+      <div class="modal-head">
+        <h3 id="sell-title">卖出记录</h3>
+        <button class="modal-close" id="sell-close" aria-label="关闭">×</button>
+      </div>
+
+      <div class="sell-summary" id="sell-summary"></div>
+      <div class="sell-list" id="sell-list"></div>
+
+      <form id="sale-form" class="sell-form">
+        <div class="sell-form-row">
+          <div class="field">
+            <label for="s-date">卖出日期</label>
+            <input type="date" id="s-date" required />
+          </div>
+          <div class="field">
+            <label for="s-price">卖出价格（元）</label>
+            <input type="number" id="s-price" min="0.01" step="0.01" placeholder="如：3800" required />
+          </div>
+        </div>
+        <div class="sell-form-row">
+          <div class="field">
+            <label for="s-platform">平台 / 买家</label>
+            <input type="text" id="s-platform" maxlength="30" list="platform-list" placeholder="如：闲鱼" />
+            <datalist id="platform-list">
+              <option value="闲鱼"></option>
+              <option value="转转"></option>
+              <option value="朋友圈"></option>
+              <option value="回收平台"></option>
+              <option value="线下自提"></option>
+            </datalist>
+          </div>
+          <div class="field">
+            <label for="s-note">备注</label>
+            <input type="text" id="s-note" maxlength="200" placeholder="选填，如配件一起出" />
+          </div>
+        </div>
+        <div class="modal-error" id="sale-error" hidden></div>
+        <div class="modal-actions sell-actions">
+          <label class="check-label" for="s-closed">
+            <input type="checkbox" id="s-closed" /> 已全部卖出（不再计入使用天数）
+          </label>
+          <button type="submit" class="btn btn-primary">添加记录</button>
         </div>
       </form>
     </div>

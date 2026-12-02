@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>登录 · 物值 Worthly</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="login-body">
+  <main class="login-wrap">
+    <div class="login-card">
+      <div class="login-brand">
+        <span class="brand-dot"></span>
+        <span>物值 Worthly</span>
+      </div>
+      <p class="login-sub">登录后查看你的数码物品与使用成本。</p>
+      <form id="login-form">
+        <div class="field">
+          <label for="l-user">账号</label>
+          <input type="text" id="l-user" autocomplete="username" required />
+        </div>
+        <div class="field">
+          <label for="l-pass">密码</label>
+          <input type="password" id="l-pass" autocomplete="current-password" required />
+        </div>
+        <div class="modal-error" id="login-error" hidden></div>
+        <button type="submit" class="btn btn-primary login-btn" id="login-submit">登录</button>
+      </form>
+    </div>
+  </main>
+  <script src="login.js"></script>
+</body>
+</html>

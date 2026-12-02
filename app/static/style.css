@@ -727,3 +727,201 @@ body {
     text-align: left;
   }
 }
+
+/* ================= 登录状态与账号区域 ================= */
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.user-chip {
+  font-size: 13px;
+  color: var(--text-sub);
+  background: rgba(0, 0, 0, 0.04);
+  border-radius: 980px;
+  padding: 6px 12px;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-chip:empty {
+  display: none;
+}
+
+/* ================= 登录页 ================= */
+.login-body {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 20% 0%, rgba(0, 113, 227, 0.10), transparent 55%),
+    radial-gradient(circle at 85% 90%, rgba(94, 92, 230, 0.10), transparent 55%), var(--bg);
+  padding: 24px;
+}
+
+.login-wrap {
+  width: 100%;
+  max-width: 380px;
+}
+
+.login-card {
+  background: var(--card-solid);
+  border-radius: var(--radius-lg);
+  padding: 32px 28px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.10);
+}
+
+.login-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 19px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.login-sub {
+  font-size: 13px;
+  color: var(--text-sub);
+  margin-bottom: 22px;
+}
+
+.login-btn {
+  width: 100%;
+  margin-top: 4px;
+}
+
+.login-btn[disabled] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* ================= 卖出记录 ================= */
+.badge-partial {
+  display: inline-block;
+  margin-left: 8px;
+  font-size: 11px;
+  font-weight: 500;
+  color: #b25e00;
+  background: rgba(255, 159, 10, 0.16);
+  border-radius: 980px;
+  padding: 2px 8px;
+  vertical-align: middle;
+}
+
+.modal-wide {
+  max-width: 480px;
+}
+
+.sell-summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.sum-cell {
+  background: rgba(0, 0, 0, 0.03);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+}
+
+.sum-cell span {
+  display: block;
+  font-size: 12px;
+  color: var(--text-faint);
+  margin-bottom: 4px;
+}
+
+.sum-cell strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.sell-list {
+  max-height: 220px;
+  overflow-y: auto;
+  margin-bottom: 16px;
+}
+
+.sell-empty {
+  font-size: 13px;
+  color: var(--text-faint);
+  text-align: center;
+  padding: 16px 0;
+}
+
+.sale-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.sale-row:last-child {
+  border-bottom: none;
+}
+
+.sale-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.sale-date {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.sale-sub {
+  font-size: 12px;
+  color: var(--text-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sale-price {
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sell-form {
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  padding-top: 16px;
+}
+
+.sell-form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.sell-actions {
+  justify-content: space-between;
+  align-items: center;
+}
+
+.sell-actions .check-label {
+  margin: 0;
+  color: var(--text-sub);
+}
+
+@media (max-width: 640px) {
+  .topbar-right {
+    order: 2;
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .sell-form-row {
+    grid-template-columns: 1fr;
+  }
+  .sell-summary {
+    grid-template-columns: 1fr;
+  }
+}

@@ -6,6 +6,7 @@ const state = {
   items: [],
   stats: null,
   editingId: null, // 编辑的物品 id，null 表示新增
+  sellItemId: null, // 卖出弹窗对应的物品 id
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -37,7 +38,7 @@ function fmtInt(n) {
 }
 
 function fmtDate(d) {
-  return d.replace(/-/g, "/");
+  return d ? d.replace(/-/g, "/") : "";
 }
 
 function showToast(msg) {
@@ -52,6 +53,10 @@ async function api(method, url, body) {
   const opts = { method, headers: { "Content-Type": "application/json" } };
   if (body !== undefined) opts.body = JSON.stringify(body);
   const resp = await fetch(url, opts);
+  if (resp.status === 401) {
+    window.location.replace("/login.html");
+    throw new Error("登录已失效，请重新登录");
+  }
   let data = null;
   try {
     data = await resp.json();
@@ -76,6 +81,15 @@ async function loadData() {
     return;
   }
   renderAll();
+}
+
+async function loadUser() {
+  try {
+    const data = await api("GET", "/api/auth/me");
+    $("#user-chip").textContent = data.username || "";
+  } catch (_) {
+    /* 401 已在 api() 中跳转 */
+  }
 }
 
 // ---------- 渲染 ----------
@@ -109,7 +123,7 @@ function renderOverview() {
   profitEl.classList.remove("profit-pos", "profit-neg");
   if (s.total_profit > 0) profitEl.classList.add("profit-pos");
   if (s.total_profit < 0) profitEl.classList.add("profit-neg");
-  $("#stat-profit-sub").textContent = s.sold_count
+  $("#stat-profit-sub").textContent = s.total_sale_proceeds
     ? `已卖出 ${s.sold_count} 件 · 盈亏率 ${s.profit_rate}%`
     : "暂无卖出记录";
 
@@ -125,12 +139,18 @@ function renderOverview() {
       <div class="recent-item">
         <div>
           <div class="ri-name">${escapeHtml(it.name)}</div>
-          <div class="ri-info">${fmtDate(it.purchase_date)} 购入 · 已使用 ${fmtInt(it.days_used)} 天</div>
+          <div class="ri-info">${fmtDate(it.purchase_date)} 购入 · 已使用 ${fmtInt(it.days_used)} 天${saleHint(it)}</div>
         </div>
         <div class="ri-cost">${fmtMoney(it.daily_cost)}/天</div>
       </div>`
     )
     .join("");
+}
+
+function saleHint(it) {
+  if (it.sold_out) return ` · 已卖出 ${fmtMoney(it.sale_total)}`;
+  if (it.sale_count) return ` · 已回收 ${fmtMoney(it.sale_total)}`;
+  return "";
 }
 
 function renderList() {
@@ -142,26 +162,32 @@ function renderList() {
   }
   box.innerHTML = state.items
     .map((it) => {
-      const soldBadge = it.is_sold ? '<span class="badge-sold">已卖出</span>' : "";
-      const soldMeta = it.is_sold
-        ? `<span class="meta-chip">${fmtDate(it.sold_date)} 卖出</span>`
+      const badge = it.sold_out
+        ? '<span class="badge-sold">已卖出</span>'
+        : it.is_partial_sold
+        ? '<span class="badge-partial">部分卖出</span>'
         : "";
-      const profitRow = it.is_sold
+      const saleMeta = it.sale_count
+        ? `<span class="meta-chip">卖出 ${fmtDate(it.sales[it.sales.length - 1].sold_date)}</span>
+           <span class="meta-chip">已回收 ${fmtMoney(it.sale_total)}</span>`
+        : "";
+      const profitRow = it.sale_count
         ? `<div class="item-profit-row">
-             <span>买卖盈亏</span>
+             <span>${it.sold_out ? "买卖盈亏" : "账面盈亏"}</span>
              <span class="item-profit-value ${profitClass(it.profit)}">${fmtSignedMoney(it.profit)}（${it.profit_rate > 0 ? "+" : ""}${it.profit_rate}%）</span>
            </div>`
         : "";
+      const sellLabel = it.sold_out ? "卖出记录" : it.sale_count ? "继续卖出" : "登记卖出";
       return `
       <div class="item-card">
         <div class="item-head">
-          <div class="item-name">${escapeHtml(it.name)}${soldBadge}</div>
+          <div class="item-name">${escapeHtml(it.name)}${badge}</div>
           <div class="item-price">${fmtMoney(it.price)}</div>
         </div>
         <div class="item-meta">
           <span class="meta-chip">${fmtDate(it.purchase_date)} 购入</span>
           <span class="meta-chip">已使用 ${fmtInt(it.days_used)} 天</span>
-          ${soldMeta}
+          ${saleMeta}
         </div>
         <div class="item-cost-row">
           <span class="item-cost-label">日均使用成本</span>
@@ -170,6 +196,7 @@ function renderList() {
         ${profitRow}
         <div class="item-actions">
           <button class="btn-mini" data-edit="${it.id}">编辑</button>
+          <button class="btn-mini" data-sell="${it.id}">${sellLabel}</button>
           <button class="btn-mini danger" data-delete="${it.id}">删除</button>
         </div>
       </div>`;
@@ -210,7 +237,7 @@ function renderProfit() {
   const s = state.stats || {};
   $("#pf-invest").textContent = fmtMoney(s.total_price || 0);
   $("#pf-proceeds").textContent = fmtMoney(s.total_sale_proceeds || 0);
-  $("#pf-proceeds-sub").textContent = `已卖出 ${s.sold_count || 0} 件 · 在持 ${s.holding_count || 0} 件`;
+  $("#pf-proceeds-sub").textContent = `已卖出 ${s.sold_count || 0} 件 · 部分卖出 ${s.partial_count || 0} 件 · 在持 ${s.holding_count || 0} 件`;
 
   const profitEl = $("#pf-profit");
   const profit = s.total_profit || 0;
@@ -218,7 +245,7 @@ function renderProfit() {
   profitEl.classList.remove("profit-pos", "profit-neg");
   if (profit > 0) profitEl.classList.add("profit-pos");
   if (profit < 0) profitEl.classList.add("profit-neg");
-  $("#pf-profit-sub").textContent = profit >= 0 ? "卖出价 − 买入价（盈利）" : "卖出价 − 买入价（亏损）";
+  $("#pf-profit-sub").textContent = profit >= 0 ? "卖出合计 − 买入价（盈利）" : "卖出合计 − 买入价（亏损）";
 
   const rateEl = $("#pf-rate");
   rateEl.textContent = (s.profit_rate || 0) + "%";
@@ -226,23 +253,23 @@ function renderProfit() {
   if (s.profit_rate > 0) rateEl.classList.add("profit-pos");
   if (s.profit_rate < 0) rateEl.classList.add("profit-neg");
 
-  const sold = state.items.filter((it) => it.is_sold);
+  const sold = state.items.filter((it) => it.sale_count);
   const box = $("#profit-list");
-  $("#profit-note").textContent = sold.length ? `共 ${sold.length} 件已卖出` : "";
+  $("#profit-note").textContent = sold.length ? `共 ${sold.length} 件有卖出记录` : "";
   if (!sold.length) {
-    box.innerHTML = '<p class="empty-hint">还没有卖出记录。编辑物品并勾选「已卖出」即可登记成交价。</p>';
+    box.innerHTML = '<p class="empty-hint">还没有卖出记录。在物品卡片上点「登记卖出」即可记录二手成交。</p>';
     return;
   }
   box.innerHTML = sold
     .map(
       (it) => `
       <div class="profit-row">
-        <div class="pr-name">${escapeHtml(it.name)}</div>
+        <div class="pr-name">${escapeHtml(it.name)}${it.sold_out ? "" : '<span class="badge-partial">部分卖出</span>'}</div>
         <div class="pr-cell">买入价<strong>${fmtMoney(it.price)}</strong></div>
-        <div class="pr-cell">卖出价<strong>${fmtMoney(it.sale_price)}</strong></div>
+        <div class="pr-cell">卖出合计<strong>${fmtMoney(it.sale_total)}</strong></div>
         <div class="pr-cell">使用天数<strong>${fmtInt(it.days_used)} 天</strong></div>
         <div class="pr-profit ${profitClass(it.profit)}">${fmtSignedMoney(it.profit)}
-          <small>${it.profit_rate > 0 ? "+" : ""}${it.profit_rate}% · ${fmtDate(it.sold_date)} 卖出</small>
+          <small>${it.profit_rate > 0 ? "+" : ""}${it.profit_rate}% · ${fmtDate(it.sales[it.sales.length - 1].sold_date)} 卖出</small>
         </div>
       </div>`
     )
@@ -268,19 +295,11 @@ function switchView(view) {
   });
 }
 
-// ---------- 弹窗与表单 ----------
+// ---------- 新增 / 编辑物品 ----------
 function todayStr() {
   const d = new Date();
   const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
   return local.toISOString().slice(0, 10);
-}
-
-function toggleSoldFields() {
-  const sold = $("#f-sold").checked;
-  $("#sold-fields").hidden = !sold;
-  if (sold && !$("#f-sold-date").value) {
-    $("#f-sold-date").value = todayStr();
-  }
 }
 
 function openModal(id) {
@@ -292,11 +311,6 @@ function openModal(id) {
   $("#f-name").value = item ? item.name : "";
   $("#f-price").value = item ? item.price : "";
   $("#f-date").value = item ? item.purchase_date : "";
-  const isSold = item ? !!item.is_sold : false;
-  $("#f-sold").checked = isSold;
-  $("#f-sold-date").value = item && item.sold_date ? item.sold_date : "";
-  $("#f-sale-price").value = item && item.sale_price != null ? item.sale_price : "";
-  toggleSoldFields();
   modal.hidden = false;
   setTimeout(() => $("#f-name").focus(), 50);
 }
@@ -304,7 +318,6 @@ function openModal(id) {
 function closeModal() {
   $("#modal").hidden = true;
   $("#item-form").reset();
-  $("#sold-fields").hidden = true;
   $("#modal-error").hidden = true;
 }
 
@@ -313,9 +326,6 @@ async function saveItem(ev) {
   const name = $("#f-name").value.trim();
   const price = parseFloat($("#f-price").value);
   const purchaseDate = $("#f-date").value;
-  const isSold = $("#f-sold").checked;
-  const soldDate = $("#f-sold-date").value;
-  const salePrice = parseFloat($("#f-sale-price").value);
   const errBox = $("#modal-error");
 
   if (!name || !price || price <= 0 || !purchaseDate) {
@@ -323,23 +333,7 @@ async function saveItem(ev) {
     errBox.hidden = false;
     return;
   }
-  if (isSold && (!soldDate || !salePrice || salePrice <= 0)) {
-    errBox.textContent = "已卖出时需填写卖出日期和正的卖出价格。";
-    errBox.hidden = false;
-    return;
-  }
-  if (isSold && soldDate < purchaseDate) {
-    errBox.textContent = "卖出日期不能早于购买日期。";
-    errBox.hidden = false;
-    return;
-  }
-  const body = {
-    name,
-    price,
-    purchase_date: purchaseDate,
-    sold_date: isSold ? soldDate : null,
-    sale_price: isSold ? salePrice : null,
-  };
+  const body = { name, price, purchase_date: purchaseDate };
   try {
     if (state.editingId) {
       await api("PUT", "/api/items/" + state.editingId, body);
@@ -359,7 +353,7 @@ async function saveItem(ev) {
 async function deleteItem(id) {
   const item = state.items.find((it) => it.id === id);
   const name = item ? item.name : "该物品";
-  if (!window.confirm(`确定要删除「${name}」吗？删除后无法恢复。`)) return;
+  if (!window.confirm(`确定要删除「${name}」吗？删除后卖出记录一并消失，无法恢复。`)) return;
   try {
     await api("DELETE", "/api/items/" + id);
     showToast("已删除物品");
@@ -367,6 +361,127 @@ async function deleteItem(id) {
   } catch (e) {
     showToast("删除失败：" + e.message);
   }
+}
+
+// ---------- 卖出记录 ----------
+function openSellModal(id) {
+  state.sellItemId = id;
+  renderSellModal();
+  $("#sell-modal").hidden = false;
+  setTimeout(() => $("#s-date").focus(), 50);
+}
+
+function closeSellModal() {
+  $("#sell-modal").hidden = true;
+  state.sellItemId = null;
+  $("#sale-form").reset();
+  $("#sale-error").hidden = true;
+}
+
+function renderSellModal() {
+  const item = state.items.find((it) => it.id === state.sellItemId);
+  if (!item) {
+    closeSellModal();
+    return;
+  }
+  $("#sell-title").textContent = `${item.name} · 卖出记录`;
+
+  const profitText = item.sale_count
+    ? `<span class="${profitClass(item.profit)}">${fmtSignedMoney(item.profit)}（${item.profit_rate > 0 ? "+" : ""}${item.profit_rate}%）</span>`
+    : "—";
+  $("#sell-summary").innerHTML = `
+    <div class="sum-cell"><span>买入价</span><strong>${fmtMoney(item.price)}</strong></div>
+    <div class="sum-cell"><span>卖出合计</span><strong>${fmtMoney(item.sale_total)}</strong></div>
+    <div class="sum-cell"><span>${item.sold_out ? "盈亏" : "账面盈亏"}</span><strong>${profitText}</strong></div>`;
+
+  const list = $("#sell-list");
+  if (!item.sale_count) {
+    list.innerHTML = '<p class="sell-empty">还没有卖出记录，在下面登记第一笔。</p>';
+  } else {
+    list.innerHTML = item.sales
+      .map(
+        (s) => `
+        <div class="sale-row">
+          <div class="sale-main">
+            <div class="sale-date">${fmtDate(s.sold_date)}</div>
+            <div class="sale-sub">${escapeHtml(s.platform || "未填写平台")}${s.note ? " · " + escapeHtml(s.note) : ""}</div>
+          </div>
+          <div class="sale-price">${fmtMoney(s.price)}</div>
+          <button class="btn-mini danger" data-del-sale="${s.id}" type="button">删除</button>
+        </div>`
+      )
+      .join("");
+  }
+
+  $("#s-closed").checked = !!item.sold_out;
+  if (!$("#s-date").value) $("#s-date").value = todayStr();
+}
+
+async function refreshSellModal() {
+  await loadData();
+  renderSellModal();
+}
+
+async function addSale(ev) {
+  ev.preventDefault();
+  const errBox = $("#sale-error");
+  errBox.hidden = true;
+  const soldDate = $("#s-date").value;
+  const price = parseFloat($("#s-price").value);
+
+  if (!soldDate || !price || price <= 0) {
+    errBox.textContent = "请填写卖出日期和正的卖出价格。";
+    errBox.hidden = false;
+    return;
+  }
+  const body = {
+    sold_date: soldDate,
+    price,
+    platform: $("#s-platform").value.trim(),
+    note: $("#s-note").value.trim(),
+  };
+  try {
+    await api("POST", `/api/items/${state.sellItemId}/sales`, body);
+    $("#s-price").value = "";
+    $("#s-note").value = "";
+    showToast("已记录卖出");
+    await refreshSellModal();
+  } catch (e) {
+    errBox.textContent = e.message;
+    errBox.hidden = false;
+  }
+}
+
+async function removeSale(saleId) {
+  if (!window.confirm("确定删除这条卖出记录吗？")) return;
+  try {
+    await api("DELETE", `/api/items/${state.sellItemId}/sales/${saleId}`);
+    showToast("已删除记录");
+    await refreshSellModal();
+  } catch (e) {
+    showToast("删除失败：" + e.message);
+  }
+}
+
+async function toggleSoldOut(ev) {
+  const want = ev.target.checked;
+  try {
+    await api("PUT", `/api/items/${state.sellItemId}/sold-out`, { sold_out: want });
+    showToast(want ? "已标记为全部卖出" : "已恢复为在持");
+    await refreshSellModal();
+  } catch (e) {
+    ev.target.checked = !want;
+    showToast(e.message);
+  }
+}
+
+async function logout() {
+  try {
+    await api("POST", "/api/auth/logout");
+  } catch (_) {
+    /* 忽略 */
+  }
+  window.location.replace("/login.html");
 }
 
 // ---------- 事件绑定 ----------
@@ -377,16 +492,31 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   $("#btn-add").addEventListener("click", () => openModal(null));
+  $("#btn-logout").addEventListener("click", logout);
   $("#modal-close").addEventListener("click", closeModal);
   $("#modal-cancel").addEventListener("click", closeModal);
   $("#modal").addEventListener("click", (e) => {
     if (e.target === $("#modal")) closeModal();
   });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !$("#modal").hidden) closeModal();
+
+  $("#sell-close").addEventListener("click", closeSellModal);
+  $("#sell-modal").addEventListener("click", (e) => {
+    if (e.target === $("#sell-modal")) closeSellModal();
   });
+  $("#sale-form").addEventListener("submit", addSale);
+  $("#s-closed").addEventListener("change", toggleSoldOut);
+  $("#sell-list").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-del-sale]");
+    if (btn) removeSale(Number(btn.dataset.delSale));
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (!$("#sell-modal").hidden) closeSellModal();
+    else if (!$("#modal").hidden) closeModal();
+  });
+
   $("#item-form").addEventListener("submit", saveItem);
-  $("#f-sold").addEventListener("change", toggleSoldFields);
 
   $("#item-grid").addEventListener("click", (e) => {
     const editBtn = e.target.closest("[data-edit]");
@@ -394,9 +524,15 @@ document.addEventListener("DOMContentLoaded", () => {
       openModal(Number(editBtn.dataset.edit));
       return;
     }
+    const sellBtn = e.target.closest("[data-sell]");
+    if (sellBtn) {
+      openSellModal(Number(sellBtn.dataset.sell));
+      return;
+    }
     const delBtn = e.target.closest("[data-delete]");
     if (delBtn) deleteItem(Number(delBtn.dataset.delete));
   });
 
+  loadUser();
   loadData();
 });

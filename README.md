@@ -1,16 +1,18 @@
 # 物值 Worthly
 
-物值（Worthly）是一个苹果风、简约界面的数码物品管理工具，可通过 Docker 一键部署。记录每件数码产品的名称、购买价格、购买日期，自动计算**已使用天数**与**日均使用成本**（购买价格 ÷ 已使用天数），提供物品列表、使用时长统计与成本概览，数据持久化保存，方便长期追踪每件数码产品的真实使用成本。
+物值（Worthly）是一个苹果风、简约界面的数码物品管理工具，可通过 Docker 一键部署。记录每件数码产品的名称、购买价格、购买日期，自动计算**已使用天数**与**日均使用成本**（购买价格 ÷ 已使用天数），支持二手卖出记录与盈亏核算，数据持久化保存，方便长期追踪每件数码产品的真实使用成本。
 
 ## 功能特性
 
+- **账号登录**：单账号密码验证，未登录不返回任何数据，登录有效期 30 天。
 - **物品记录**：名称、购买价格、购买日期，新增 / 编辑 / 删除（删除二次确认）。
 - **自动计算**：已使用天数按购买日期至今自动累计（购入当天计为 1 天）；日均使用成本 = 价格 ÷ 天数，实时展示。
-- **已卖出与盈亏**：可为物品登记卖出日期与卖出价格，使用天数截止到卖出日，自动计算买卖盈亏（卖出价 − 买入价）与盈亏率，并汇总整体盈亏统计。
+- **二手卖出**：一件物品可登记多笔卖出记录（分次卖出、配件单卖），每笔记录卖出日期、价格、平台/买家与备注；标记「已全部卖出」后使用天数截止到最后一笔卖出日期。
+- **盈亏核算**：卖出合计 − 买入价，逐件显示盈亏与盈亏率，部分卖出时按全额成本计为账面盈亏。
 - **成本概览**：物品总数、总投入、平均使用天数、整体日均成本、累计盈亏。
-- **物品列表**：卡片化展示每件物品的核心指标；已卖出物品显示"已卖出"标记与盈亏。
+- **物品列表**：卡片化展示每件物品的核心指标；已卖出 / 部分卖出分别标记。
 - **使用时长统计**：按使用天数降序排列，带相对条形图。
-- **盈亏统计**：总投入、卖出回收、累计盈亏、盈亏率，以及逐件已卖出物品的买卖明细。
+- **盈亏统计**：总投入、卖出回收、累计盈亏、盈亏率，以及逐件卖出明细。
 - **数据持久化**：SQLite 单文件数据库，挂载数据卷，重启不丢数据。
 - **苹果风界面**：毛玻璃卡片、系统色、圆角与柔和留白，支持窄屏响应式。
 
@@ -19,14 +21,21 @@
 前置：已安装 Docker 与 Docker Compose。
 
 ```bash
-docker pull ghcr.io/apadn/worthly:latest
-
 docker run -d --name worthly -p 8000:8000 \
-  -e DATA_DIR=/data -v ./data:/data \
+  -e DATA_DIR=/data \
+  -e WORTHLY_USER=admin \
+  -e WORTHLY_PASSWORD=改成你的密码 \
+  -v ./data:/data \
   ghcr.io/apadn/worthly:latest
 ```
 
-启动后访问：<http://localhost:8000>
+或从源码构建：
+
+```bash
+WORTHLY_USER=admin WORTHLY_PASSWORD=改成你的密码 docker compose up -d --build
+```
+
+启动后访问：<http://localhost:8000>，用上面配置的账号登录。
 
 停止服务：
 
@@ -34,10 +43,23 @@ docker run -d --name worthly -p 8000:8000 \
 docker compose down
 ```
 
+## 账号与登录
+
+| 环境变量 | 说明 | 默认 |
+|----------|------|------|
+| `WORTHLY_USER` | 登录名 | `admin` |
+| `WORTHLY_PASSWORD` | 登录密码 | 未设置时启动生成临时密码并打印到日志 |
+| `WORTHLY_SESSION_DAYS` | 登录有效期（天） | `30` |
+
+- 登录状态用 HMAC 签名的 HttpOnly cookie 保存，签名密钥存在数据目录 `.session_secret`。
+- 连续 5 次密码错误锁定该 IP 60 秒。
+- 修改 `WORTHLY_PASSWORD` 后重启，所有已登录设备自动失效。
+
 ## 数据持久化说明
 
 - 数据保存在容器内 `/data/digital_items.db`（由环境变量 `DATA_DIR=/data` 控制）。
 - `docker-compose.yml` 已将宿主机 `./data` 目录挂载到容器 `/data`，因此数据实际保存在项目根目录的 `data/` 文件夹中。
+- 会话签名密钥保存在同目录的 `.session_secret`，删除后所有登录状态失效。
 - 重启 / 重建容器不会丢失数据；如需备份，直接备份 `./data/digital_items.db` 即可。
 
 ## 本地开发（不使用 Docker）
@@ -47,7 +69,7 @@ docker compose down
 python -m pip install -r requirements.txt
 
 # 启动服务（默认数据目录 ./data，可通过 DATA_DIR 环境变量修改）
-python -m uvicorn app.main:app --reload --port 8000
+WORTHLY_USER=admin WORTHLY_PASSWORD=你的密码 python -m uvicorn app.main:app --reload --port 8000
 ```
 
 访问 <http://localhost:8000>。
@@ -60,21 +82,30 @@ python -m pytest tests/ -v
 
 ## API 一览
 
+除 `/api/auth/*` 外，所有接口都需要登录（cookie），未登录返回 401。
+
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET | `/api/items` | 物品列表（含已使用天数、日均成本、卖出与盈亏字段），按创建时间倒序 |
-| POST | `/api/items` | 新增物品，body：`{"name","price","purchase_date","sold_date"?,"sale_price"?}` |
-| PUT | `/api/items/{id}` | 编辑物品（全量字段） |
-| DELETE | `/api/items/{id}` | 删除物品 |
-| GET | `/api/stats` | 成本与盈亏统计：总数、总投入、平均天数、累计天数、整体日均成本、卖出件数、在持件数、卖出回收、累计盈亏、盈亏率 |
+| POST | `/api/auth/login` | 登录，body：`{"username","password"}`，成功后写入会话 cookie |
+| POST | `/api/auth/logout` | 退出登录 |
+| GET | `/api/auth/me` | 当前登录账号 |
+| GET | `/api/items` | 物品列表（含卖出记录、已使用天数、日均成本、盈亏），按创建时间倒序 |
+| POST | `/api/items` | 新增物品，body：`{"name","price","purchase_date"}` |
+| PUT | `/api/items/{id}` | 编辑物品（名称、价格、购买日期） |
+| DELETE | `/api/items/{id}` | 删除物品及其卖出记录 |
+| POST | `/api/items/{id}/sales` | 新增卖出记录，body：`{"sold_date","price","platform"?,"note"?}` |
+| PUT | `/api/items/{id}/sales/{sale_id}` | 修改卖出记录 |
+| DELETE | `/api/items/{id}/sales/{sale_id}` | 删除卖出记录 |
+| PUT | `/api/items/{id}/sold-out` | 标记是否已全部卖出，body：`{"sold_out":true}` |
+| GET | `/api/stats` | 统计：总数、总投入、平均天数、累计天数、日均成本、卖出/部分卖出/在持件数、卖出回收、累计盈亏、盈亏率 |
 
 计算规则：
-- `days_used`：未卖出 = (今天 − 购买日期).days；已卖出 = (卖出日期 − 购买日期).days；最少 1 天。
+- `days_used`：未全部卖出 = (今天 − 购买日期).days；已全部卖出 = (最后一笔卖出日期 − 购买日期).days；最少 1 天。
 - `daily_cost = price / days_used`，保留 2 位小数。
-- `profit = 卖出价格 − 购买价格`（仅已卖出），`profit_rate = profit / 购买价格 × 100%`。
-- 整体盈亏 = 所有已卖出物品 `profit` 之和；盈亏率 = 整体盈亏 ÷ 已卖出物品购买价合计。
-
-物品卖出字段说明：`sold_date`（卖出日期）与 `sale_price`（卖出价格）需同时填写；卖出日期须在购买日期与今天之间。
+- `sale_total` = 该物品所有卖出记录金额之和；`profit = sale_total − price`，部分卖出时同样计算，表示按全额成本计的账面盈亏。
+- `profit_rate = profit / price × 100%`。
+- 整体盈亏 = 有卖出记录的物品 `profit` 之和；盈亏率 = 整体盈亏 ÷ 这些物品的购买价合计。
+- 卖出日期须在购买日期与今天之间；平台最多 30 字，备注最多 200 字。
 
 ## 目录结构
 
@@ -82,10 +113,11 @@ python -m pytest tests/ -v
 worthly/
 ├── app/
 │   ├── main.py          # FastAPI 入口、接口与计算逻辑
-│   ├── database.py      # SQLite 连接与初始化
-│   └── static/          # 前端（index.html / style.css / app.js）
+│   ├── auth.py          # 单账号登录、会话签名与限流
+│   ├── database.py      # SQLite 连接、建表与旧库迁移
+│   └── static/          # 前端（index.html / login.html / style.css / app.js / login.js）
 ├── tests/
-│   └── test_api.py      # 接口与计算逻辑测试
+│   └── test_api.py      # 接口、登录与计算逻辑测试
 ├── data/                # SQLite 数据目录（运行时生成）
 ├── Dockerfile
 ├── docker-compose.yml

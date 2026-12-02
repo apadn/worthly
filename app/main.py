@@ -3,29 +3,37 @@ import math
 import os
 from contextlib import asynccontextmanager
 from datetime import date, datetime
-from typing import List, Optional
+from typing import Dict, List, Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from . import auth
 from .database import get_db, init_db
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+PLATFORM_LIMIT = 30
+NOTE_LIMIT = 200
 
 
 # ---------------------------------------------------------------- 数据模型
 
+class LoginIn(BaseModel):
+    username: str = Field(default="", max_length=64)
+    password: str = Field(default="", max_length=128)
+
+
 class ItemIn(BaseModel):
-    """新增/编辑物品的入参。已卖出时可附带卖出日期与卖出价格。"""
+    """新增/编辑物品：只含购买信息，卖出记录单独维护。"""
+    model_config = ConfigDict(extra="forbid")
+
     name: str = Field(min_length=1, description="物品名称")
     price: float = Field(gt=0, allow_inf_nan=False, description="购买价格")
     purchase_date: date = Field(description="购买日期")
-    sold_date: Optional[date] = Field(default=None, description="卖出日期，未卖出为空")
-    sale_price: Optional[float] = Field(default=None, gt=0, allow_inf_nan=False, description="卖出价格，未卖出为空")
 
     @field_validator("name")
     @classmethod
@@ -42,52 +50,90 @@ class ItemIn(BaseModel):
             raise ValueError("购买日期不能晚于今天")
         return v
 
-    @model_validator(mode="after")
-    def check_sale(self):
-        has_date = self.sold_date is not None
-        has_price = self.sale_price is not None
-        if has_date != has_price:
-            raise ValueError("卖出日期与卖出价格需同时填写")
-        if has_date:
-            if self.sold_date > date.today():
-                raise ValueError("卖出日期不能晚于今天")
-            if self.sold_date < self.purchase_date:
-                raise ValueError("卖出日期不能早于购买日期")
-        return self
+
+class SaleIn(BaseModel):
+    """卖出记录：日期、价格必填，平台与备注选填。"""
+    model_config = ConfigDict(extra="forbid")
+
+    sold_date: date = Field(description="卖出日期")
+    price: float = Field(gt=0, allow_inf_nan=False, description="卖出价格")
+    platform: Optional[str] = Field(default="", max_length=PLATFORM_LIMIT, description="平台或买家")
+    note: Optional[str] = Field(default="", max_length=NOTE_LIMIT, description="备注")
+
+    @field_validator("platform", "note", mode="before")
+    @classmethod
+    def trim_text(cls, v):
+        if v is None:
+            return ""
+        return str(v).strip()
+
+
+class SoldOutIn(BaseModel):
+    sold_out: bool = True
 
 
 # ---------------------------------------------------------------- 计算逻辑
 
-def calc_fields(row, today: date):
-    """根据日期计算已使用天数与日均使用成本。
+def _today() -> date:
+    return date.today()
 
-    - 已卖出：截止到卖出日期；未卖出：截止到今天。
+
+def _group_sales(conn, item_ids: Optional[List[int]] = None) -> Dict[int, List[dict]]:
+    """按物品分组取出卖出记录，避免逐条查询。"""
+    if item_ids is None:
+        rows = conn.execute("SELECT * FROM sales ORDER BY sold_date ASC, id ASC").fetchall()
+    else:
+        if not item_ids:
+            return {}
+        marks = ",".join("?" * len(item_ids))
+        rows = conn.execute(
+            f"SELECT * FROM sales WHERE item_id IN ({marks}) ORDER BY sold_date ASC, id ASC",
+            tuple(item_ids),
+        ).fetchall()
+
+    grouped: Dict[int, List[dict]] = {}
+    for row in rows:
+        grouped.setdefault(row["item_id"], []).append(
+            {
+                "id": row["id"],
+                "sold_date": row["sold_date"],
+                "price": row["price"],
+                "platform": row["platform"] or "",
+                "note": row["note"] or "",
+            }
+        )
+    return grouped
+
+
+def item_to_dict(row, sales: List[dict], today: date) -> dict:
+    """汇总一件物品的使用成本与卖出盈亏。
+
+    - 已全部卖出：使用天数截止到最后一笔卖出日期；否则截止到今天。
     - 购买当天计为 1 天，最少 1 天。
-    - daily_cost = price / days_used，保留 2 位小数。
+    - 盈亏 = 卖出合计 − 购买价格，部分卖出时也会体现，表示按全额成本计的账面盈亏。
     """
     purchase = date.fromisoformat(row["purchase_date"])
-    end = date.fromisoformat(row["sold_date"]) if row["sold_date"] else today
+    sold_dates = [date.fromisoformat(s["sold_date"]) for s in sales]
+    closed = bool(row["sold_out"]) and bool(sales)
+    end = max(sold_dates) if closed else today
     days_used = max((end - purchase).days, 1)
     daily_cost = round(row["price"] / days_used, 2)
-    return days_used, daily_cost
 
+    sale_total = round(sum(s["price"] for s in sales), 2)
+    profit = round(sale_total - row["price"], 2) if sales else None
+    profit_rate = round(profit / row["price"] * 100, 1) if sales and row["price"] else None
 
-def item_to_dict(row, today: date) -> dict:
-    days_used, daily_cost = calc_fields(row, today)
-    is_sold = row["sold_date"] is not None
-    profit = None
-    profit_rate = None
-    if is_sold:
-        profit = round(row["sale_price"] - row["price"], 2)
-        profit_rate = round(profit / row["price"] * 100, 1)
     return {
         "id": row["id"],
         "name": row["name"],
         "price": row["price"],
         "purchase_date": row["purchase_date"],
-        "sold_date": row["sold_date"],
-        "sale_price": row["sale_price"],
-        "is_sold": is_sold,
+        "sales": sales,
+        "sale_count": len(sales),
+        "sale_total": sale_total,
+        "sold_out": closed,
+        "is_sold": closed,
+        "is_partial_sold": bool(sales) and not closed,
         "profit": profit,
         "profit_rate": profit_rate,
         "days_used": days_used,
@@ -97,11 +143,19 @@ def item_to_dict(row, today: date) -> dict:
     }
 
 
+def _check_sale(sale: SaleIn, purchase: date) -> None:
+    if sale.sold_date > _today():
+        raise HTTPException(status_code=422, detail="卖出日期不能晚于今天")
+    if sale.sold_date < purchase:
+        raise HTTPException(status_code=422, detail="卖出日期不能早于购买日期")
+
+
 # ---------------------------------------------------------------- 应用
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    auth.configured_password()  # 触发密码检查，未配置时把临时密码写入日志
     yield
 
 
@@ -126,66 +180,126 @@ async def validation_exception_handler(request, exc):
     )
 
 
-@app.get("/api/items", response_model=List[dict])
+@app.middleware("http")
+async def guard_pages(request: Request, call_next):
+    """未登录访问首页时跳到登录页；静态资源与登录页保持公开。"""
+    path = request.url.path.rstrip("/") or "/"
+    if path in ("/", "/index.html"):
+        if not auth.verify_token(request.cookies.get(auth.COOKIE_NAME)):
+            return RedirectResponse("/login.html", status_code=302)
+    return await call_next(request)
+
+
+# ---------------------------------------------------------------- 登录接口
+
+@app.post("/api/auth/login")
+def login(payload: LoginIn, request: Request, response: Response):
+    key = auth.client_key(request)
+    remain = auth.locked_for(key)
+    if remain:
+        raise HTTPException(status_code=429, detail=f"尝试次数过多，请 {remain} 秒后再试")
+    if not auth.check_credentials(payload.username, payload.password):
+        auth.note_failure(key)
+        raise HTTPException(status_code=401, detail="账号或密码错误")
+
+    auth.clear_failures(key)
+    response.set_cookie(
+        auth.COOKIE_NAME,
+        auth.create_token(),
+        max_age=auth.session_days() * 86400,
+        httponly=True,
+        samesite="lax",
+        path="/",
+    )
+    return {"username": auth.configured_user()}
+
+
+@app.post("/api/auth/logout")
+def logout(response: Response):
+    response.delete_cookie(auth.COOKIE_NAME, path="/")
+    return {"ok": True}
+
+
+@app.get("/api/auth/me")
+def me(request: Request):
+    if not auth.verify_token(request.cookies.get(auth.COOKIE_NAME)):
+        raise HTTPException(status_code=401, detail="请先登录")
+    return {"username": auth.configured_user()}
+
+
+# ---------------------------------------------------------------- 业务接口
+
+api = APIRouter(prefix="/api", dependencies=[Depends(auth.require_auth)])
+
+
+def _load_item(conn, item_id: int) -> dict:
+    row = conn.execute("SELECT * FROM items WHERE id = ?", (item_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="物品不存在")
+    sales = _group_sales(conn, [item_id]).get(item_id, [])
+    return item_to_dict(row, sales, _today())
+
+
+@api.get("/items", response_model=List[dict])
 def list_items():
-    """物品列表，按创建时间倒序。"""
-    today = date.today()
+    """物品列表，按创建时间倒序，含卖出记录。"""
     conn = get_db()
     try:
-        rows = conn.execute(
-            "SELECT * FROM items ORDER BY created_at DESC, id DESC"
-        ).fetchall()
-        return [item_to_dict(row, today) for row in rows]
+        rows = conn.execute("SELECT * FROM items ORDER BY created_at DESC, id DESC").fetchall()
+        grouped = _group_sales(conn)
+        today = _today()
+        return [item_to_dict(row, grouped.get(row["id"], []), today) for row in rows]
     finally:
         conn.close()
 
 
-@app.post("/api/items", status_code=201)
+@api.post("/items", status_code=201)
 def create_item(item: ItemIn):
     now = datetime.now().isoformat(timespec="seconds")
-    sold_date = item.sold_date.isoformat() if item.sold_date else None
     conn = get_db()
     try:
         cur = conn.execute(
-            "INSERT INTO items (name, price, purchase_date, sold_date, sale_price, created_at, updated_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (item.name, item.price, item.purchase_date.isoformat(), sold_date, item.sale_price, now, now),
+            "INSERT INTO items (name, price, purchase_date, sold_out, created_at, updated_at)"
+            " VALUES (?, ?, ?, 0, ?, ?)",
+            (item.name, item.price, item.purchase_date.isoformat(), now, now),
         )
         conn.commit()
-        row = conn.execute("SELECT * FROM items WHERE id = ?", (cur.lastrowid,)).fetchone()
-        return item_to_dict(row, date.today())
+        return _load_item(conn, cur.lastrowid)
     finally:
         conn.close()
 
 
-@app.put("/api/items/{item_id}")
+@api.put("/items/{item_id}")
 def update_item(item_id: int, item: ItemIn):
     now = datetime.now().isoformat(timespec="seconds")
-    sold_date = item.sold_date.isoformat() if item.sold_date else None
     conn = get_db()
     try:
         row = conn.execute("SELECT * FROM items WHERE id = ?", (item_id,)).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="物品不存在")
+        last_sale = conn.execute(
+            "SELECT MAX(sold_date) AS d FROM sales WHERE item_id = ?", (item_id,)
+        ).fetchone()["d"]
+        if last_sale and item.purchase_date > date.fromisoformat(last_sale):
+            raise HTTPException(status_code=422, detail="购买日期不能晚于已有的卖出日期")
         conn.execute(
-            "UPDATE items SET name = ?, price = ?, purchase_date = ?, sold_date = ?,"
-            " sale_price = ?, updated_at = ? WHERE id = ?",
-            (item.name, item.price, item.purchase_date.isoformat(), sold_date, item.sale_price, now, item_id),
+            "UPDATE items SET name = ?, price = ?, purchase_date = ?, updated_at = ? WHERE id = ?",
+            (item.name, item.price, item.purchase_date.isoformat(), now, item_id),
         )
         conn.commit()
-        row = conn.execute("SELECT * FROM items WHERE id = ?", (item_id,)).fetchone()
-        return item_to_dict(row, date.today())
+        return _load_item(conn, item_id)
     finally:
         conn.close()
 
 
-@app.delete("/api/items/{item_id}")
+@api.delete("/items/{item_id}")
 def delete_item(item_id: int):
     conn = get_db()
     try:
         row = conn.execute("SELECT id FROM items WHERE id = ?", (item_id,)).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="物品不存在")
+        conn.execute("DELETE FROM sales WHERE item_id = ?", (item_id,))
         conn.execute("DELETE FROM items WHERE id = ?", (item_id,))
         conn.commit()
         return {"ok": True}
@@ -193,10 +307,98 @@ def delete_item(item_id: int):
         conn.close()
 
 
-@app.get("/api/stats")
+@api.post("/items/{item_id}/sales", status_code=201)
+def add_sale(item_id: int, sale: SaleIn):
+    conn = get_db()
+    try:
+        row = conn.execute("SELECT * FROM items WHERE id = ?", (item_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="物品不存在")
+        _check_sale(sale, date.fromisoformat(row["purchase_date"]))
+        now = datetime.now().isoformat(timespec="seconds")
+        conn.execute(
+            "INSERT INTO sales (item_id, sold_date, price, platform, note, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (item_id, sale.sold_date.isoformat(), sale.price, sale.platform or "", sale.note or "", now),
+        )
+        conn.execute("UPDATE items SET updated_at = ? WHERE id = ?", (now, item_id))
+        conn.commit()
+        return _load_item(conn, item_id)
+    finally:
+        conn.close()
+
+
+@api.put("/items/{item_id}/sales/{sale_id}")
+def update_sale(item_id: int, sale_id: int, sale: SaleIn):
+    conn = get_db()
+    try:
+        row = conn.execute("SELECT * FROM items WHERE id = ?", (item_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="物品不存在")
+        exists = conn.execute(
+            "SELECT id FROM sales WHERE id = ? AND item_id = ?", (sale_id, item_id)
+        ).fetchone()
+        if exists is None:
+            raise HTTPException(status_code=404, detail="卖出记录不存在")
+        _check_sale(sale, date.fromisoformat(row["purchase_date"]))
+        conn.execute(
+            "UPDATE sales SET sold_date = ?, price = ?, platform = ?, note = ? WHERE id = ?",
+            (sale.sold_date.isoformat(), sale.price, sale.platform or "", sale.note or "", sale_id),
+        )
+        conn.commit()
+        return _load_item(conn, item_id)
+    finally:
+        conn.close()
+
+
+@api.delete("/items/{item_id}/sales/{sale_id}")
+def delete_sale(item_id: int, sale_id: int):
+    conn = get_db()
+    try:
+        exists = conn.execute(
+            "SELECT id FROM sales WHERE id = ? AND item_id = ?", (sale_id, item_id)
+        ).fetchone()
+        if exists is None:
+            raise HTTPException(status_code=404, detail="卖出记录不存在")
+        conn.execute("DELETE FROM sales WHERE id = ?", (sale_id,))
+        remaining = conn.execute(
+            "SELECT COUNT(*) AS c FROM sales WHERE item_id = ?", (item_id,)
+        ).fetchone()["c"]
+        if not remaining:
+            conn.execute("UPDATE items SET sold_out = 0 WHERE id = ?", (item_id,))
+        conn.commit()
+        return _load_item(conn, item_id)
+    finally:
+        conn.close()
+
+
+@api.put("/items/{item_id}/sold-out")
+def set_sold_out(item_id: int, payload: SoldOutIn):
+    conn = get_db()
+    try:
+        row = conn.execute("SELECT * FROM items WHERE id = ?", (item_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="物品不存在")
+        if payload.sold_out:
+            count = conn.execute(
+                "SELECT COUNT(*) AS c FROM sales WHERE item_id = ?", (item_id,)
+            ).fetchone()["c"]
+            if not count:
+                raise HTTPException(status_code=422, detail="请先登记至少一条卖出记录")
+        conn.execute(
+            "UPDATE items SET sold_out = ?, updated_at = ? WHERE id = ?",
+            (1 if payload.sold_out else 0, datetime.now().isoformat(timespec="seconds"), item_id),
+        )
+        conn.commit()
+        return _load_item(conn, item_id)
+    finally:
+        conn.close()
+
+
+@api.get("/stats")
 def stats():
     """成本概览与盈亏统计。无数据时返回全 0 值。"""
-    today = date.today()
+    today = _today()
     conn = get_db()
     try:
         rows = conn.execute("SELECT * FROM items").fetchall()
@@ -209,20 +411,24 @@ def stats():
                 "avg_daily_cost": 0.0,
                 "sold_count": 0,
                 "holding_count": 0,
+                "partial_count": 0,
                 "total_sale_proceeds": 0,
                 "total_profit": 0,
                 "profit_rate": 0.0,
             }
-        total_items = len(rows)
-        total_price = round(sum(row["price"] for row in rows), 2)
-        total_days = sum(calc_fields(row, today)[0] for row in rows)
-        avg_days_used = round(total_days / total_items, 2)
-        avg_daily_cost = round(total_price / total_days, 2)
 
-        sold = [row for row in rows if row["sold_date"] is not None]
-        holding = [row for row in rows if row["sold_date"] is None]
-        sold_cost = sum(row["price"] for row in sold)
-        total_sale_proceeds = round(sum(row["sale_price"] for row in sold), 2)
+        grouped = _group_sales(conn)
+        items = [item_to_dict(row, grouped.get(row["id"], []), today) for row in rows]
+        total_items = len(items)
+        total_price = round(sum(it["price"] for it in items), 2)
+        total_days = sum(it["days_used"] for it in items)
+        avg_days_used = round(total_days / total_items, 2)
+        avg_daily_cost = round(total_price / total_days, 2) if total_days else 0.0
+
+        with_sales = [it for it in items if it["sale_count"]]
+        sold = [it for it in items if it["sold_out"]]
+        total_sale_proceeds = round(sum(it["sale_total"] for it in with_sales), 2)
+        sold_cost = sum(it["price"] for it in with_sales)
         total_profit = round(total_sale_proceeds - sold_cost, 2)
         profit_rate = round(total_profit / sold_cost * 100, 1) if sold_cost else 0.0
 
@@ -233,7 +439,8 @@ def stats():
             "total_days": total_days,
             "avg_daily_cost": avg_daily_cost,
             "sold_count": len(sold),
-            "holding_count": len(holding),
+            "holding_count": total_items - len(sold),
+            "partial_count": len([it for it in items if it["is_partial_sold"]]),
             "total_sale_proceeds": total_sale_proceeds,
             "total_profit": total_profit,
             "profit_rate": profit_rate,
@@ -241,6 +448,8 @@ def stats():
     finally:
         conn.close()
 
+
+app.include_router(api)
 
 # 前端静态资源托管（API 路由已注册在前，挂载在后）
 app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
