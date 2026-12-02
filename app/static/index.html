@@ -11,15 +11,16 @@
   <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="manifest" href="/manifest.json" />
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="/style.css?v=1.0.7" />
 </head>
 <body>
   <!-- 顶部导航 -->
   <header class="topbar">
     <div class="topbar-inner">
       <a class="brand" href="/">
-        <img class="brand-mark" src="/favicon.svg" alt="" width="24" height="24" />
-        <span class="brand-name">物值 Worthly</span>
+        <img class="brand-mark" src="/favicon.svg" alt="" width="22" height="22" />
+        <span class="brand-name">物值</span>
+        <span class="brand-sub">Worthly</span>
       </a>
       <nav class="nav" id="nav">
         <button class="nav-item active" data-view="overview">概览</button>
@@ -28,8 +29,10 @@
         <button class="nav-item" data-view="profit">盈亏统计</button>
       </nav>
       <div class="topbar-right">
-        <button class="user-chip" id="user-chip" title="修改密码"></button>
-        <button class="btn btn-ghost" id="btn-logout">退出</button>
+        <button class="avatar" id="user-chip" title="账号">
+          <span id="avatar-initial"></span>
+        </button>
+        <button class="btn-text" id="btn-logout">退出</button>
         <button class="btn btn-primary btn-add" id="btn-add">＋ 添加物品</button>
       </div>
     </div>
@@ -249,9 +252,13 @@
     </div>
   </div>
 
+  <footer class="app-footer">
+    <span>物值 Worthly</span><span class="footer-dot">·</span><span>v1.0.7</span>
+  </footer>
+
   <!-- 提示条 -->
   <div class="toast" id="toast" hidden></div>
 
-  <script src="app.js"></script>
+  <script src="/app.js?v=1.0.7"></script>
 </body>
 </html>

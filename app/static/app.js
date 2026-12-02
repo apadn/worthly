@@ -90,7 +90,9 @@ async function loadData() {
 async function loadUser() {
   try {
     const data = await api("GET", "/api/auth/me");
-    $("#user-chip").textContent = data.username || "";
+    const name = data.username || "";
+    $("#avatar-initial").textContent = name.slice(0, 1) || "·";
+    $("#user-chip").title = name ? name + " · 点击修改密码" : "修改密码";
   } catch (_) {
     /* 401 已在 api() 中跳转 */
   }

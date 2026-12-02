@@ -91,6 +91,7 @@ python -m pytest tests/ -v
 | POST | `/api/auth/login` | 登录，body：`{"username","password"}`，成功后写入会话 cookie |
 | POST | `/api/auth/logout` | 退出登录 |
 | GET | `/api/auth/me` | 当前登录账号 |
+| GET | `/api/version` | 当前运行版本，用于核对镜像是否更新 |
 | POST | `/api/auth/password` | 修改密码，body：`{"current_password","new_password"}` |
 | GET | `/api/items` | 物品列表（含卖出记录、已使用天数、日均成本、盈亏），按创建时间倒序 |
 | POST | `/api/items` | 新增物品，body：`{"name","price","purchase_date"}` |

@@ -152,23 +152,45 @@ body {
 .brand {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-weight: 600;
-  font-size: 17px;
+  gap: 7px;
   flex-shrink: 0;
   color: var(--text);
   text-decoration: none;
+  padding: 4px 8px 4px 4px;
+  margin-left: -4px;
+  border-radius: 10px;
+  transition: opacity 0.2s ease;
+}
+
+.brand:hover {
+  opacity: 0.7;
 }
 
 .brand-mark {
   display: block;
   border-radius: 7px;
-  box-shadow: 0 2px 8px rgba(10, 132, 255, 0.28);
+  box-shadow: 0 2px 8px rgba(10, 132, 255, 0.26);
 }
 
 .brand .brand-mark {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
+}
+
+.brand-name {
+  font-size: 15.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1;
+}
+
+.brand-sub {
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--text-faint);
+  line-height: 1;
+  margin-left: -2px;
 }
 
 .nav {
@@ -839,28 +861,61 @@ body {
   flex-shrink: 0;
 }
 
-.user-chip {
-  font-size: 13px;
-  color: var(--text-sub);
-  background: rgba(0, 0, 0, 0.04);
+.avatar {
+  width: 32px;
+  height: 32px;
+  padding: 0;
   border: none;
-  border-radius: 980px;
-  padding: 6px 12px;
-  max-width: 140px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--text-sub);
   font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-transform: uppercase;
   cursor: pointer;
-  transition: background 0.2s ease;
+  transition: background 0.2s ease, color 0.2s ease;
 }
 
-.user-chip:hover {
-  background: rgba(0, 0, 0, 0.08);
+.avatar:hover {
+  background: rgba(0, 0, 0, 0.09);
+  color: var(--text);
 }
 
-.user-chip:empty {
-  display: none;
+.btn-text {
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: 13.5px;
+  color: var(--text-sub);
+  padding: 7px 12px;
+  border-radius: 980px;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.btn-text:hover {
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--text);
+}
+
+.app-footer {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 8px 24px 44px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-faint);
+  letter-spacing: 0.01em;
+}
+
+.footer-dot {
+  margin: 0 6px;
+  opacity: 0.45;
 }
 
 /* ================= 卖出记录 ================= */
@@ -978,8 +1033,10 @@ body {
 @media (max-width: 640px) {
   .topbar-right {
     order: 2;
-    width: 100%;
-    justify-content: flex-end;
+    margin-left: auto;
+  }
+  .brand-sub {
+    display: none;
   }
   .sell-form-row {
     grid-template-columns: 1fr;

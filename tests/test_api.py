@@ -470,3 +470,39 @@ def test_init_db_migrates_legacy_sold_item(tmp_path):
     assert len(sales) == 1
     assert sales[0]["sold_date"] == "2025-03-01"
     assert sales[0]["price"] == 420
+
+
+# ---------------------------------------------------------------- 版本号
+
+def test_version_endpoint_and_pages(anon):
+    """版本接口、页面上的版本号、静态资源缓存参数三者一致。"""
+    import re
+    from pathlib import Path
+
+    from app import __version__
+
+    assert anon.get("/api/version").json() == {"version": __version__}
+
+    static = Path(__file__).resolve().parent.parent / "app" / "static"
+    for name in ("index.html", "login.html", "setup.html"):
+        html = (static / name).read_text(encoding="utf-8")
+        assert "v" + __version__ in html, f"{name} 未显示版本号"
+        for ver in re.findall(r"\?v=([0-9.]+)", html):
+            assert ver == __version__, f"{name} 缓存参数版本不一致：{ver}"
+
+
+def test_version_available_before_setup(tmp_path, monkeypatch):
+    """注册前也能读到版本号，方便核对镜像是否更新。"""
+    from fastapi.testclient import TestClient
+
+    from app import __version__
+    from app.main import app
+
+    monkeypatch.delenv("WORTHLY_USER", raising=False)
+    monkeypatch.delenv("WORTHLY_PASSWORD", raising=False)
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+
+    with TestClient(app) as c:
+        assert c.get("/api/version").status_code == 200
+        assert c.get("/api/version").json()["version"] == __version__
+        assert c.get("/api/items").status_code == 403

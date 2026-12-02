@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from . import auth
+from . import __version__, auth
 from .database import get_db, init_db
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
@@ -204,7 +204,11 @@ async def guard_pages(request: Request, call_next):
     if not auth.has_users():
         if path in ("/", "/index.html", "/login.html"):
             return RedirectResponse("/setup.html", status_code=302)
-        if path.startswith("/api/") and path not in ("/api/auth/status", "/api/auth/register"):
+        if path.startswith("/api/") and path not in (
+            "/api/auth/status",
+            "/api/auth/register",
+            "/api/version",
+        ):
             return JSONResponse(
                 {"detail": "请先注册账号", "code": "setup_required"}, status_code=403
             )
@@ -239,6 +243,12 @@ def _set_session(response: Response, username: str) -> None:
         samesite="lax",
         path="/",
     )
+
+
+@app.get("/api/version")
+def app_version():
+    """公开接口：当前运行版本，用于核对镜像是否更新。"""
+    return {"version": __version__}
 
 
 @app.get("/api/auth/status")
