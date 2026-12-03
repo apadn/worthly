@@ -341,6 +341,32 @@ def test_mark_sold_out_uses_last_sale_date(client):
     assert body["days_used"] == 92  # 2025-06-01 → 2025-09-01
 
 
+def test_add_sale_with_sold_out_in_one_request(client):
+    """登记卖出时可直接勾选全部卖出，无需先建记录再改状态。"""
+    item = _new_item(client)
+    resp = client.post(
+        f"/api/items/{item['id']}/sales",
+        json={"sold_date": "2025-09-01", "price": 7000, "platform": "闲鱼", "sold_out": True},
+    )
+    assert resp.status_code == 201
+    body = resp.json()
+    assert body["sale_count"] == 1
+    assert body["sold_out"] is True
+    assert body["is_sold"] is True
+    assert body["days_used"] == 92  # 2025-06-01 → 2025-09-01
+
+
+def test_add_sale_sold_out_flag_can_clear(client):
+    item = _new_item(client, price=1000)
+    client.post(f"/api/items/{item['id']}/sales", json={"sold_date": "2025-07-01", "price": 300, "sold_out": True})
+    body = client.post(
+        f"/api/items/{item['id']}/sales", json={"sold_date": "2025-08-01", "price": 400, "sold_out": False}
+    ).json()
+    assert body["sale_count"] == 2
+    assert body["sold_out"] is False
+    assert body["is_partial_sold"] is True
+
+
 def test_multiple_sales_sum_up(client):
     item = _new_item(client, price=1000)
     client.post(f"/api/items/{item['id']}/sales", json={"sold_date": "2025-07-01", "price": 300, "platform": "闲鱼"})

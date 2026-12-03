@@ -11,7 +11,7 @@
   <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="manifest" href="/manifest.json" />
-  <link rel="stylesheet" href="/style.css?v=1.0.7" />
+  <link rel="stylesheet" href="/style.css?v=1.0.8" />
 </head>
 <body>
   <!-- 顶部导航 -->
@@ -212,12 +212,16 @@
             <input type="text" id="s-note" maxlength="200" placeholder="选填，如配件一起出" />
           </div>
         </div>
+        <label class="sell-toggle" for="s-closed">
+          <input type="checkbox" id="s-closed" />
+          <span class="sell-toggle-text">
+            <span class="sell-toggle-title">这笔卖完就下架</span>
+            <span class="sell-toggle-sub">标记为已全部卖出，使用天数停在卖出当天</span>
+          </span>
+        </label>
         <div class="modal-error" id="sale-error" hidden></div>
         <div class="modal-actions sell-actions">
-          <label class="check-label" for="s-closed">
-            <input type="checkbox" id="s-closed" /> 已全部卖出（不再计入使用天数）
-          </label>
-          <button type="submit" class="btn btn-primary">添加记录</button>
+          <button type="submit" class="btn btn-primary">登记卖出</button>
         </div>
       </form>
     </div>
@@ -253,12 +257,12 @@
   </div>
 
   <footer class="app-footer">
-    <span>物值 Worthly</span><span class="footer-dot">·</span><span>v1.0.7</span>
+    <span>物值 Worthly</span><span class="footer-dot">·</span><span>v1.0.8</span>
   </footer>
 
   <!-- 提示条 -->
   <div class="toast" id="toast" hidden></div>
 
-  <script src="/app.js?v=1.0.7"></script>
+  <script src="/app.js?v=1.0.8"></script>
 </body>
 </html>

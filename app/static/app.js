@@ -434,6 +434,7 @@ async function addSale(ev) {
   errBox.hidden = true;
   const soldDate = $("#s-date").value;
   const price = parseFloat($("#s-price").value);
+  const closed = $("#s-closed").checked;
 
   if (!soldDate || !price || price <= 0) {
     errBox.textContent = "请填写卖出日期和正的卖出价格。";
@@ -445,12 +446,13 @@ async function addSale(ev) {
     price,
     platform: $("#s-platform").value.trim(),
     note: $("#s-note").value.trim(),
+    sold_out: closed,
   };
   try {
     await api("POST", `/api/items/${state.sellItemId}/sales`, body);
     $("#s-price").value = "";
     $("#s-note").value = "";
-    showToast("已记录卖出");
+    showToast(closed ? "已登记卖出，标记为全部卖出" : "已登记卖出");
     await refreshSellModal();
   } catch (e) {
     errBox.textContent = e.message;
@@ -469,14 +471,18 @@ async function removeSale(saleId) {
   }
 }
 
-async function toggleSoldOut(ev) {
+async function onClosedToggle(ev) {
   const want = ev.target.checked;
+  const item = state.items.find((it) => it.id === state.sellItemId);
+  if (!item) return;
+  // 勾选随「登记卖出」一起提交，这里不单独请求；取消勾选则立即恢复在持
+  if (want || !item.sold_out) return;
   try {
-    await api("PUT", `/api/items/${state.sellItemId}/sold-out`, { sold_out: want });
-    showToast(want ? "已标记为全部卖出" : "已恢复为在持");
+    await api("PUT", `/api/items/${state.sellItemId}/sold-out`, { sold_out: false });
+    showToast("已恢复为在持");
     await refreshSellModal();
   } catch (e) {
-    ev.target.checked = !want;
+    ev.target.checked = true;
     showToast(e.message);
   }
 }
@@ -559,7 +565,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (e.target === $("#sell-modal")) closeSellModal();
   });
   $("#sale-form").addEventListener("submit", addSale);
-  $("#s-closed").addEventListener("change", toggleSoldOut);
+  $("#s-closed").addEventListener("change", onClosedToggle);
   $("#sell-list").addEventListener("click", (e) => {
     const btn = e.target.closest("[data-del-sale]");
     if (btn) removeSale(Number(btn.dataset.delSale));

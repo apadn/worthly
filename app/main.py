@@ -74,6 +74,9 @@ class SaleIn(BaseModel):
     price: float = Field(gt=0, allow_inf_nan=False, description="卖出价格")
     platform: Optional[str] = Field(default="", max_length=PLATFORM_LIMIT, description="平台或买家")
     note: Optional[str] = Field(default="", max_length=NOTE_LIMIT, description="备注")
+    sold_out: Optional[bool] = Field(
+        default=None, description="登记这笔后是否标记为全部卖出；不传表示不改动"
+    )
 
     @field_validator("platform", "note", mode="before")
     @classmethod
@@ -409,6 +412,11 @@ def add_sale(item_id: int, sale: SaleIn):
             " VALUES (?, ?, ?, ?, ?, ?)",
             (item_id, sale.sold_date.isoformat(), sale.price, sale.platform or "", sale.note or "", now),
         )
+        if sale.sold_out is not None:
+            conn.execute(
+                "UPDATE items SET sold_out = ? WHERE id = ?",
+                (1 if sale.sold_out else 0, item_id),
+            )
         conn.execute("UPDATE items SET updated_at = ? WHERE id = ?", (now, item_id))
         conn.commit()
         return _load_item(conn, item_id)
